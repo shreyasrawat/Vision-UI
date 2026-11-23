@@ -1,4 +1,6 @@
 #include "main.h"
+#include "auton_display.hpp"
+#include "auton_path.hpp"
 #include "lemlib/chassis/chassis.hpp"
 #include "lemlib/chassis/trackingWheel.hpp"
 #include "pros/abstract_motor.hpp"
@@ -83,7 +85,8 @@ lemlib::Chassis chassis(
 
 void initialize() {
 	chassis.calibrate();
-	chassis.setPose(0, 0, 0);
+	chassis.setPose(auton_path::waypoints[0].x, auton_path::waypoints[0].y, 0);
+	auton_display::drawPreview();
 }
 
 void opcontrol() {
@@ -92,16 +95,23 @@ void opcontrol() {
 		int rightX = Master.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
 
 		chassis.arcade(leftY, rightX);
+		pros::delay(10);
 	}
 }
 
 void autonomous() {
-	chassis.moveToPoint(0, 10, 800);
+	chassis.moveToPoint(auton_path::waypoints[1].x, auton_path::waypoints[1].y, 800);
 	chassis.turnToHeading(90, 800);
-	chassis.setPose(30, 27, 75);
-	
-	chassis.turnToPoint(30, 25, 800);
+	chassis.moveToPoint(auton_path::waypoints[2].x, auton_path::waypoints[2].y, 800);
+	chassis.moveToPoint(auton_path::waypoints[3].x, auton_path::waypoints[3].y, 800);
 
-	chassis.swingToHeading(135, lemlib::DriveSide::LEFT, 800);
-	chassis.swingToPoint(30, 25, lemlib::DriveSide::RIGHT, 800);
+	chassis.swingToHeading(45, lemlib::DriveSide::LEFT, 800);
+	chassis.moveToPoint(auton_path::waypoints[4].x, auton_path::waypoints[4].y, 800);
+	chassis.turnToHeading(180, 800);
+	chassis.moveToPoint(auton_path::waypoints[5].x, auton_path::waypoints[5].y, 800);
+	chassis.moveToPoint(auton_path::waypoints[6].x, auton_path::waypoints[6].y, 800);
+	chassis.turnToHeading(135, 800);
+	chassis.moveToPoint(auton_path::waypoints[7].x, auton_path::waypoints[7].y, 800);
+	chassis.turnToHeading(270, 800);
+	chassis.moveToPoint(auton_path::waypoints[8].x, auton_path::waypoints[8].y, 800);
 }
