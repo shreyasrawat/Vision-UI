@@ -1,6 +1,5 @@
 #include "main.h"
-#include "auton_display.hpp"
-#include "auton_path.hpp"
+#include "robot.hpp"
 #include "lemlib/chassis/chassis.hpp"
 #include "lemlib/chassis/trackingWheel.hpp"
 #include "pros/abstract_motor.hpp"
@@ -84,63 +83,28 @@ lemlib::Chassis chassis(
 );
 
 void initialize() {
+	// The screen starts first so it is visible while the IMU calibrates.
+	robot::startInterface({chassis, leftMotors, rightMotors, imu, vertical, horizontal,
+						   Master, lateralPID, angularPID});
 	chassis.calibrate();
-	auton_display::drawPreview();
 }
 
 void opcontrol() {
-	auton_display::drawPreview();
+	robot::beginDriverControl();
 	while (true) {
-		int leftY = Master.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
-		int rightX = Master.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
-
-		chassis.arcade(leftY, rightX);
+		// A PID test started from the controller takes over the drivetrain.
+		if (!robot::updateTuner()) {
+			int leftY = Master.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
+			int rightX = Master.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
+			chassis.arcade(leftY, rightX);
+		}
 		pros::delay(10);
 	}
 }
 
+// Routines live in include/auton_path.hpp and are picked on the Brain screen.
 void autonomous() {
-	const auton_display::AutonomousRoutine selectedRoutine =
-		auton_display::beginAutonomous();
-
-	switch (selectedRoutine) {
-		case auton_display::AutonomousRoutine::NearSide2:
-			chassis.setPose(auton_path::nearSide2Waypoints[0].x, auton_path::nearSide2Waypoints[0].y, 0);
-			chassis.moveToPoint(auton_path::nearSide2Waypoints[1].x, auton_path::nearSide2Waypoints[1].y, 800, {.maxSpeed = 80});
-			chassis.turnToHeading(90, 800);
-			chassis.moveToPoint(auton_path::nearSide2Waypoints[2].x, auton_path::nearSide2Waypoints[2].y, 800, {.maxSpeed = 70});
-			chassis.moveToPoint(auton_path::nearSide2Waypoints[3].x, auton_path::nearSide2Waypoints[3].y, 800, {.forwards = false, .maxSpeed = 80});
-
-			chassis.turnToHeading(45, 800);
-			chassis.moveToPoint(auton_path::nearSide2Waypoints[4].x, auton_path::nearSide2Waypoints[4].y, 800, {.maxSpeed = 60});
-			chassis.turnToHeading(180, 800);
-			chassis.moveToPoint(auton_path::nearSide2Waypoints[5].x, auton_path::nearSide2Waypoints[5].y, 800, {.maxSpeed = 70});
-			chassis.moveToPoint(auton_path::nearSide2Waypoints[6].x, auton_path::nearSide2Waypoints[6].y, 800, {.forwards = false, .maxSpeed = 80});
-			chassis.turnToHeading(135, 800);
-			chassis.moveToPoint(auton_path::nearSide2Waypoints[7].x, auton_path::nearSide2Waypoints[7].y, 800, {.maxSpeed = 60});
-			chassis.turnToHeading(270, 800);
-			chassis.moveToPoint(auton_path::nearSide2Waypoints[8].x, auton_path::nearSide2Waypoints[8].y, 800, {.maxSpeed = 70});
-			break;
-		case auton_display::AutonomousRoutine::FarSide2:
-			chassis.setPose(auton_path::farSide2Waypoints[0].x, auton_path::farSide2Waypoints[0].y, 0);
-			chassis.moveToPoint(auton_path::farSide2Waypoints[1].x, auton_path::farSide2Waypoints[1].y, 800, {.maxSpeed = 80});
-			chassis.turnToHeading(-90, 800);
-			chassis.moveToPoint(auton_path::farSide2Waypoints[2].x, auton_path::farSide2Waypoints[2].y, 800, {.maxSpeed = 70});
-			chassis.moveToPoint(auton_path::farSide2Waypoints[3].x, auton_path::farSide2Waypoints[3].y, 800, {.forwards = false, .maxSpeed = 80});
-
-			chassis.turnToHeading(-135, 800);
-			chassis.moveToPoint(auton_path::farSide2Waypoints[4].x, auton_path::farSide2Waypoints[4].y, 800, {.maxSpeed = 60});
-			chassis.turnToHeading(0, 800);
-			chassis.moveToPoint(auton_path::farSide2Waypoints[5].x, auton_path::farSide2Waypoints[5].y, 800, {.maxSpeed = 70});
-			chassis.moveToPoint(auton_path::farSide2Waypoints[6].x, auton_path::farSide2Waypoints[6].y, 800, {.forwards = false, .maxSpeed = 80});
-			chassis.turnToHeading(135, 800);
-			chassis.moveToPoint(auton_path::farSide2Waypoints[7].x, auton_path::farSide2Waypoints[7].y, 800, {.maxSpeed = 60});
-			chassis.turnToHeading(0, 800);
-			chassis.moveToPoint(auton_path::farSide2Waypoints[8].x, auton_path::farSide2Waypoints[8].y, 800, {.maxSpeed = 70});
-			break;
-	}
+	robot::runSelectedAutonomous();
 }
 
-void disabled() {
-	auton_display::drawPreview();
-}
+void disabled() {}
