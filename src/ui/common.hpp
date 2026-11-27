@@ -58,4 +58,7 @@ std::uint32_t diagnosticsAlertColor(const SystemStatus& status);
 
 void createPidPage(lv_obj_t* page, Backend& backend);
 void updatePidPage(const PidView& view);
+
+// Builds the separate screen shown during a match and returns it.
+lv_obj_t* createMatchScreen();
 }

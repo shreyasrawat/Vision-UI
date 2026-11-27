@@ -2,6 +2,16 @@
 
 Swipe up or down on the Brain, or tap the rail on the right.
 
+## Match mode
+During **driver control** with field control (or a competition switch) connected, the Brain
+shows a static picture: copy `sdcard/brainscreen.png` to the root of the SD card (PNG up to
+1024 x 600, scaled to fit). Without it a "MATCH MODE" text page is shown. Animations,
+diagnostics readings and graph updates are paused, and the screen ignores touches.
+
+The full interface stays up during autonomous (open AUTO to show the path, which holds still
+while the robot runs) and returns when the robot is disabled. Check STATS before driver
+control. Practice runs without field control keep the full interface.
+
 ## AUTO: autonomous selector
 - Tap a routine to select it. The selection is locked while autonomous runs.
 - The preview shows the planned targets: cyan = forward, amber = reverse, violet = turn.
