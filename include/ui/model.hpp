@@ -98,6 +98,9 @@ public:
 	virtual std::size_t selectedRoutine() = 0;
 	virtual void selectRoutine(std::size_t index) = 0;
 	virtual bool autonomousRunning() = 0;
+	// True during driver control with field control connected. The screen then
+	// shows a static page and stops all updates.
+	virtual bool driverMatchRunning() { return false; }
 	virtual void toggleTuner() = 0;
 	virtual void setTunerLoop(Loop loop) = 0;
 };

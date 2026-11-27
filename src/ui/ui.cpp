@@ -69,6 +69,7 @@ constexpr int pageCount = 3;
 constexpr std::uint32_t framePeriodMs = 40;
 constexpr std::uint32_t statusPeriodMs = 250;
 constexpr std::uint32_t pidPeriodMs = 100;
+constexpr std::uint32_t modePeriodMs = 100;
 
 struct NavEntry {
 	const char* icon;
@@ -92,6 +93,12 @@ int activePage = -1;
 
 SystemStatus status;
 PidView pidView;
+
+// Everything that animates or reads the robot; all paused during a match.
+lv_timer_t* pageTimers[3];
+lv_obj_t* mainScreen = nullptr;
+lv_obj_t* matchScreen = nullptr;
+bool matchShown = false;
 
 void showActivePage(int index) {
 	if (index == activePage) {
@@ -152,6 +159,26 @@ void onPid(lv_timer_t*) {
 	updatePidPage(pidView);
 }
 
+// Swaps between the full interface and the static match screen. LVGL only draws
+// the loaded screen, so nothing on the interface is rendered during a match.
+void onMode(lv_timer_t*) {
+	const bool match = backend->driverMatchRunning();
+	if (match == matchShown) {
+		return;
+	}
+	matchShown = match;
+	for (lv_timer_t* timer : pageTimers) {
+		if (match) {
+			lv_timer_pause(timer);
+		} else {
+			lv_timer_resume(timer);
+		}
+	}
+	// Drop any touch or swipe that was in progress on the old screen.
+	lv_indev_reset(nullptr, nullptr);
+	lv_screen_load(match ? matchScreen : mainScreen);
+}
+
 void createNavigationRail(lv_obj_t* screen) {
 	lv_obj_t* rail = makeBox(screen, pageWidth, 0, railWidth, screenHeight, color::surface, 0);
 	constexpr int entryHeight = screenHeight / pageCount;
@@ -177,6 +204,7 @@ void create(Backend& source) {
 	backend = &source;
 
 	lv_obj_t* screen = lv_screen_active();
+	mainScreen = screen;
 	lv_obj_set_style_bg_color(screen, hex(color::background), 0);
 	lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
 	lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
@@ -206,8 +234,11 @@ void create(Backend& source) {
 	createPidPage(pages[2], source);
 	showActivePage(0);
 
-	lv_timer_create(onFrame, framePeriodMs, nullptr);
-	lv_timer_create(onStatus, statusPeriodMs, nullptr);
-	lv_timer_create(onPid, pidPeriodMs, nullptr);
+	matchScreen = createMatchScreen();
+	pageTimers[0] = lv_timer_create(onFrame, framePeriodMs, nullptr);
+	pageTimers[1] = lv_timer_create(onStatus, statusPeriodMs, nullptr);
+	pageTimers[2] = lv_timer_create(onPid, pidPeriodMs, nullptr);
+	lv_timer_create(onMode, modePeriodMs, nullptr);
+	onMode(nullptr); // the program may start with a match already running
 }
 }

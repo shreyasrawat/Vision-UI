@@ -14,6 +14,7 @@
 namespace robot {
 namespace {
 constexpr char fieldImagePath[] = "/usd/override.bmp";
+constexpr char matchImagePath[] = "/usd/brainscreen.png";
 // The V5 controller drops screen messages sent faster than this over radio.
 constexpr std::uint32_t controllerWritePeriodMs = 110;
 
@@ -120,6 +121,11 @@ public:
 		return pros::competition::is_autonomous() && !pros::competition::is_disabled();
 	}
 
+	bool driverMatchRunning() override {
+		return pros::competition::is_connected() && !pros::competition::is_disabled() &&
+			   !pros::competition::is_autonomous();
+	}
+
 	void toggleTuner() override {
 		tunerMutex.take();
 		pidTuner.toggle(fieldControl());
@@ -203,6 +209,7 @@ void startInterface(const Hardware& source) {
 		{stored.turnPid.kP, stored.turnPid.kI, stored.turnPid.kD});
 
 	ui::prepareFieldImage(fieldImagePath);
+	ui::prepareMatchImage(matchImagePath);
 	// LVGL has no working lock on PROS, so keep its task from running while the
 	// widgets are being built.
 	pros::Task self = pros::Task::current();
@@ -213,16 +220,15 @@ void startInterface(const Hardware& source) {
 }
 
 void beginDriverControl() {
+	// LemLib runs each motion in its own task, which keeps going after autonomous
+	// or a PID test is cut off and would fight the driver for the motors.
+	hardware->chassis.cancelAllMotions();
 	if (tunerIdle()) {
 		return;
 	}
 	tunerMutex.take();
-	const bool interrupted = pidTuner.testRunning();
 	pidTuner.interrupt();
 	tunerMutex.give();
-	if (interrupted) {
-		hardware->chassis.cancelAllMotions();
-	}
 }
 
 bool updateTuner() {
