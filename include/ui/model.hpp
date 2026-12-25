@@ -10,6 +10,7 @@ namespace ui {
 
 constexpr int motorsPerSide = 3;
 constexpr int maxLiftMotors = 6;
+constexpr float lowBatteryPercent = 30;
 
 struct MotorStatus {
 	int port = 0;
@@ -35,7 +36,6 @@ struct SystemStatus {
 	float batteryTempC = 0;
 	SensorStatus imu;
 	SensorStatus verticalRotation;
-	SensorStatus horizontalRotation;
 	bool imuCalibrating = false;
 	bool controllerConnected = false;
 	int controllerBatteryPercent = -1; // -1: unknown
@@ -57,6 +57,9 @@ struct Gains {
 	float kI = 0;
 	float kD = 0;
 };
+
+// A test has settled once it stays this close to the target (inches, degrees).
+constexpr float settleBand[loopCount] = {1.0f, 2.0f};
 
 constexpr int maxPidSamples = 220;
 

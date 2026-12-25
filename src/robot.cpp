@@ -1,6 +1,6 @@
 #include "robot.hpp"
 
-#include "auton_path.hpp"
+#include "autons.hpp"
 #include "pid_tuner.hpp"
 #include "ui/ui.hpp"
 
@@ -39,7 +39,7 @@ bool fieldControl() {
 
 bool sensorsReady() {
 	return hardware->imu.is_installed() && !hardware->imu.is_calibrating() &&
-		   hardware->vertical.is_installed() && hardware->horizontal.is_installed();
+		   hardware->vertical.is_installed();
 }
 
 // Returns how many motors of the group fit in `out`.
@@ -83,7 +83,6 @@ public:
 			? 0 : readMotors(*hardware->liftMotors, out.lift);
 		out.imu = {hardware->imu.get_port(), hardware->imu.is_installed()};
 		readPod(hardware->vertical, out.verticalRotation);
-		readPod(hardware->horizontal, out.horizontalRotation);
 		out.imuCalibrating = out.imu.connected && hardware->imu.is_calibrating();
 		if (out.imu.connected && !out.imuCalibrating) {
 			out.imuHeading = static_cast<float>(hardware->imu.get_heading());
@@ -112,7 +111,7 @@ public:
 	std::size_t selectedRoutine() override { return selected.load(); }
 
 	void selectRoutine(std::size_t index) override {
-		if (!autonomousRunning() && index < auton_path::routineCount) {
+		if (!autonomousRunning() && index < autons::routineCount()) {
 			selected.store(index);
 		}
 	}
@@ -290,19 +289,6 @@ bool updateTuner() {
 }
 
 void runSelectedAutonomous() {
-	const auton_path::Routine& routine = auton_path::routines[selected.load()];
-	lemlib::Chassis& chassis = hardware->chassis;
-	const auton_path::Waypoint& start = routine.waypoints[0];
-	chassis.setPose(start.x, start.y, routine.startHeading);
-	for (std::size_t i = 0; i < routine.stepCount; ++i) {
-		const auton_path::Step& step = routine.steps[i];
-		if (step.type == auton_path::StepType::Turn) {
-			chassis.turnToHeading(step.heading, step.timeoutMs);
-		} else {
-			const auton_path::Waypoint& target = routine.waypoints[step.waypoint];
-			chassis.moveToPoint(target.x, target.y, step.timeoutMs,
-								{.forwards = step.forwards, .maxSpeed = step.maxSpeed});
-		}
-	}
+	autons::runSelected(hardware->chassis, selected.load());
 }
 }

@@ -1,4 +1,5 @@
 #include "common.hpp"
+#include "trend.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,11 +16,11 @@ constexpr float warmTemperature = 45;
 constexpr float hotTemperature = 55;
 constexpr float barMinimum = 20;
 constexpr float barMaximum = 70;
-constexpr float lowCharge = 30;
+constexpr float lowCharge = lowBatteryPercent;
 constexpr float mediumCharge = 60;
 
 enum Tab { DriveTab, LiftTab, OdomTab, ImuTab, BatteryTab, tabCount };
-constexpr const char* tabNames[tabCount] = {"DRIVE", "LIFT", "ODOM", "IMU", "BATTERY"};
+constexpr const char* tabNames[tabCount] = {"Drive", "Lift", "Odom", "IMU", "Battery"};
 
 constexpr int margin = 8;
 constexpr int gap = 5;
@@ -56,6 +57,21 @@ struct Panel {
 	Card cards[cardsPerTab];
 };
 
+// Motor temperatures are compared over the last two minutes, battery charge
+// over the last five. V5 motors report temperature in 5 degree steps.
+constexpr std::uint32_t temperatureSpacingMs = 12000;
+constexpr std::uint32_t chargeSpacingMs = 30000;
+constexpr float temperatureStep = 5;
+constexpr float notableChargeDrop = 2;
+
+struct MotorTrends {
+	Trend temperature{temperatureSpacingMs};
+};
+MotorTrends leftTrends[motorsPerSide];
+MotorTrends rightTrends[motorsPerSide];
+MotorTrends liftTrends[maxLiftMotors];
+Trend chargeTrend{chargeSpacingMs};
+
 Panel panels[tabCount];
 lv_obj_t* summary = nullptr;
 lv_obj_t* liftEmpty = nullptr;
@@ -80,23 +96,30 @@ Card createCard(lv_obj_t* parent, int column, int row) {
 	Card card;
 	card.box = makeBox(parent, margin + column * (cardWidth + gap),
 					   row * (cardHeight + gap), cardWidth, cardHeight);
-	card.accent = makeBox(card.box, 0, 8, 3, cardHeight - 16, color::cyan, 1);
-	card.caption = makeLabel(card.box, 12, 5, &lv_font_montserrat_10, color::muted, "");
-	card.tag = makeLabel(card.box, 0, 0, &lv_font_montserrat_10, color::muted, "");
+	card.accent = makeBox(card.box, 0, 8, 3, cardHeight - 16, color::accent, 1);
+	card.caption = makeLabel(card.box, 12, 5, type::caption(), color::muted, "");
+	card.tag = makeLabel(card.box, 0, 0, type::caption(), color::muted, "");
 	lv_obj_align(card.tag, LV_ALIGN_TOP_RIGHT, -12, 5);
-	card.value = makeLabel(card.box, 12, 18, &lv_font_montserrat_24, color::text, "--");
-	card.detail = makeLabel(card.box, 0, 0, &lv_font_montserrat_12, color::muted, "");
+	card.value = makeLabel(card.box, 12, 18, type::reading(), color::text, "--");
+	card.detail = makeLabel(card.box, 0, 0, type::body(), color::muted, "");
 	lv_obj_align(card.detail, LV_ALIGN_TOP_RIGHT, -12, 26);
 	card.track = makeBox(card.box, 12, cardHeight - 7, barWidth, 3, color::border, 1);
-	card.bar = makeBox(card.track, 0, 0, 1, 3, color::cyan, 1);
+	card.bar = makeBox(card.track, 0, 0, 1, 3, color::accent, 1);
 	setVisible(card.track, false);
 	return card;
+}
+
+// The card's hairline edge, tinted when the reading cannot be trusted.
+void setEdge(lv_obj_t* box, std::uint32_t value) {
+	if (!lv_color_eq(lv_obj_get_style_outline_color(box, LV_PART_MAIN), hex(value))) {
+		lv_obj_set_style_outline_color(box, hex(value), 0);
+	}
 }
 
 // Fills a card. `tint` colours the accent stripe and bar; the value stays white
 // unless a different colour is given.
 void showCard(Card& card, const char* caption, int port, const char* value, const char* detail,
-			  std::uint32_t tint = color::cyan, std::uint32_t valueColor = color::text,
+			  std::uint32_t tint = color::accent, std::uint32_t valueColor = color::text,
 			  std::uint32_t detailColor = color::muted) {
 	char tag[8] = "";
 	if (port > 0) {
@@ -110,6 +133,7 @@ void showCard(Card& card, const char* caption, int port, const char* value, cons
 	setTextColor(card.detail, detailColor);
 	setFill(card.accent, tint);
 	setVisible(card.track, false);
+	setEdge(card.box, color::border);
 }
 
 // `fraction` is 0 to 1.
@@ -125,6 +149,7 @@ void showBar(Card& card, float fraction, std::uint32_t tint) {
 void showFault(Card& card, const char* caption, int port) {
 	showCard(card, caption, port, "--", LV_SYMBOL_WARNING " Unplugged", color::red, color::red,
 			 color::red);
+	setEdge(card.box, color::red);
 }
 
 std::uint32_t temperatureColor(float temperature) {
@@ -140,7 +165,8 @@ void showTemperature(Card& card, const char* caption, int port, float temperatur
 	char text[16];
 	std::snprintf(text, sizeof(text), "%.0f\xC2\xB0" "C", static_cast<double>(temperature));
 	const std::uint32_t tint = temperatureColor(temperature);
-	showCard(card, caption, port, text, detail, tint, tint);
+	// A healthy reading stays neutral; colour draws the eye only when needed.
+	showCard(card, caption, port, text, detail, tint, tint == color::green ? color::text : tint);
 	showBar(card, (temperature - barMinimum) / (barMaximum - barMinimum), tint);
 }
 
@@ -178,7 +204,7 @@ std::uint32_t tabAlertColor(int tab, const SystemStatus& status) {
 			}
 			break;
 		case OdomTab:
-			if (!status.verticalRotation.connected || !status.horizontalRotation.connected) {
+			if (!status.verticalRotation.connected) {
 				result = color::red;
 			}
 			break;
@@ -200,7 +226,8 @@ std::uint32_t tabAlertColor(int tab, const SystemStatus& status) {
 }
 
 // ----------------------------------------------------------------------- tabs
-void showMotor(Card& card, const char* group, int number, const MotorStatus& motor) {
+void showMotor(Card& card, const char* group, int number, const MotorStatus& motor,
+			   const MotorTrends& trends) {
 	char caption[24];
 	std::snprintf(caption, sizeof(caption), "%s %d", group, number);
 	if (!motor.connected) {
@@ -211,6 +238,15 @@ void showMotor(Card& card, const char* group, int number, const MotorStatus& mot
 	std::snprintf(detail, sizeof(detail), "%.1f A   %.0f rpm",
 				  static_cast<double>(motor.currentA), static_cast<double>(motor.rpm));
 	showTemperature(card, caption, motor.port, motor.temperatureC, detail);
+	// Beside the port: how far the temperature has moved recently.
+	const float change = trends.temperature.change(motor.temperatureC);
+	if (std::fabs(change) >= temperatureStep) {
+		char tag[32];
+		std::snprintf(tag, sizeof(tag), "%s %.0f\xC2\xB0   P%d",
+					  change > 0 ? LV_SYMBOL_UP : LV_SYMBOL_DOWN,
+					  static_cast<double>(std::fabs(change)), motor.port);
+		setText(card.tag, tag);
+	}
 }
 
 void summarizeMotors(const MotorStatus* const* motors, int count, std::uint32_t tint) {
@@ -244,8 +280,8 @@ void updateDrive(Card* cards, const SystemStatus& status) {
 	const MotorStatus* motors[2 * motorsPerSide];
 	for (int i = 0; i < motorsPerSide; ++i) {
 		// Cards run left to right, so each side of the robot keeps its own column.
-		showMotor(cards[i * cardColumns], "LEFT", i + 1, status.left[i]);
-		showMotor(cards[i * cardColumns + 1], "RIGHT", i + 1, status.right[i]);
+		showMotor(cards[i * cardColumns], "LEFT", i + 1, status.left[i], leftTrends[i]);
+		showMotor(cards[i * cardColumns + 1], "RIGHT", i + 1, status.right[i], rightTrends[i]);
 		motors[i] = &status.left[i];
 		motors[motorsPerSide + i] = &status.right[i];
 	}
@@ -258,7 +294,7 @@ void updateLift(Card* cards, const SystemStatus& status) {
 		const bool used = i < status.liftCount;
 		setVisible(cards[i].box, used);
 		if (used) {
-			showMotor(cards[i], "LIFT", i + 1, status.lift[i]);
+			showMotor(cards[i], "LIFT", i + 1, status.lift[i], liftTrends[i]);
 			motors[i] = &status.lift[i];
 		}
 	}
@@ -294,14 +330,25 @@ void updateOdom(Card* cards, const SystemStatus& status) {
 	showNumber(cards[2], "HEADING", 0, "%.1f\xC2\xB0", status.heading, "odometry");
 	setVisible(cards[3].box, false);
 	showPod(cards[4], "VERTICAL POD", status.verticalRotation);
-	showPod(cards[5], "SIDEWAYS POD", status.horizontalRotation);
-
-	const int missing =
-		!status.verticalRotation.connected + !status.horizontalRotation.connected;
-	if (missing == 0) {
-		say("Both tracking pods connected", color::green);
+	setVisible(cards[5].box, false);
+	// Position and heading come from the IMU, so say when it cannot be trusted.
+	if (!status.imu.connected || status.imuCalibrating) {
+		const std::uint32_t tint = status.imu.connected ? color::amber : color::red;
+		for (int i = 0; i < 3; ++i) {
+			setText(cards[i].detail, status.imu.connected ? "calibrating" : "no IMU");
+			setTextColor(cards[i].detail, tint);
+			setTextColor(cards[i].value, color::muted);
+			setFill(cards[i].accent, tint);
+		}
+	}
+	if (!status.verticalRotation.connected) {
+		say("Vertical tracking pod unplugged", color::red);
+	} else if (!status.imu.connected) {
+		say("IMU unplugged: position unreliable", color::red);
+	} else if (status.imuCalibrating) {
+		say("Calibrating: keep the robot still", color::amber);
 	} else {
-		say(missing == 1 ? "1 tracking pod unplugged" : "2 tracking pods unplugged", color::red);
+		say("Vertical tracking pod connected", color::green);
 	}
 }
 
@@ -342,8 +389,16 @@ void updateBattery(Card* cards, const SystemStatus& status) {
 	char text[24];
 	const std::uint32_t charge = chargeColor(status.batteryPercent);
 	std::snprintf(text, sizeof(text), "%.0f%%", static_cast<double>(status.batteryPercent));
-	showCard(cards[0], "ROBOT CHARGE", 0, text, "", charge, charge);
+	showCard(cards[0], "ROBOT CHARGE", 0, text, "", charge,
+			 charge == color::green ? color::text : charge);
 	showBar(cards[0], status.batteryPercent / 100, charge);
+	const float drop = -chargeTrend.change(status.batteryPercent);
+	const std::uint32_t minutes = chargeTrend.age(lv_tick_get()) / 60000;
+	if (drop >= notableChargeDrop && minutes >= 1) {
+		std::snprintf(text, sizeof(text), "-%.0f%% in %u min", static_cast<double>(drop),
+					  static_cast<unsigned>(minutes));
+		setText(cards[0].detail, text);
+	}
 	showTemperature(cards[1], "BATTERY TEMPERATURE", 0, status.batteryTempC, "");
 	showNumber(cards[2], "VOLTAGE", 0, "%.1f V", status.batteryVolts, "");
 	setVisible(cards[3].box, false);
@@ -355,7 +410,7 @@ void updateBattery(Card* cards, const SystemStatus& status) {
 		const float percent = status.controllerBatteryPercent;
 		std::snprintf(text, sizeof(text), "%.0f%%", static_cast<double>(percent));
 		showCard(cards[5], "CONTROLLER CHARGE", 0, text, "", chargeColor(percent),
-				 chargeColor(percent));
+				 chargeColor(percent) == color::green ? color::text : chargeColor(percent));
 		showBar(cards[5], percent / 100, chargeColor(percent));
 	} else {
 		showCard(cards[5], "CONTROLLER CHARGE", 0, "--", "", color::muted, color::muted);
@@ -365,6 +420,26 @@ void updateBattery(Card* cards, const SystemStatus& status) {
 	say(status.batteryPercent < lowCharge ? "Robot battery low"
 		: !online ? "Controller offline"
 		: status.batteryTempC >= warmTemperature ? "Robot battery warm" : "Power OK", tint);
+}
+
+void record(MotorTrends& trends, const MotorStatus& motor, std::uint32_t now) {
+	if (motor.connected) {
+		trends.temperature.add(now, motor.temperatureC);
+	} else {
+		trends.temperature.clear();
+	}
+}
+
+void recordHistory(const SystemStatus& status) {
+	const std::uint32_t now = lv_tick_get();
+	for (int i = 0; i < motorsPerSide; ++i) {
+		record(leftTrends[i], status.left[i], now);
+		record(rightTrends[i], status.right[i], now);
+	}
+	for (int i = 0; i < status.liftCount; ++i) {
+		record(liftTrends[i], status.lift[i], now);
+	}
+	chargeTrend.add(now, status.batteryPercent);
 }
 
 SystemStatus latest;
@@ -418,7 +493,7 @@ void createDiagnosticsPage(lv_obj_t* page) {
 	for (int i = 0; i < tabCount; ++i) {
 		Panel& panel = panels[i];
 		panel.button = makeButton(page, margin + i * (tabWidth + gap), tabY, tabWidth, tabHeight,
-								  tabNames[i], &lv_font_montserrat_12, onTabClicked,
+								  tabNames[i], type::body(), onTabClicked,
 								  reinterpret_cast<void*>(static_cast<std::intptr_t>(i)));
 		panel.label = lv_obj_get_child(panel.button, 0);
 		panel.dot = makeBox(panel.button, 0, 0, 6, 6, color::red, LV_RADIUS_CIRCLE);
@@ -432,20 +507,21 @@ void createDiagnosticsPage(lv_obj_t* page) {
 	}
 
 	liftEmpty = makeBox(panels[LiftTab].root, margin, 0, pageWidth - 2 * margin, gridHeight);
-	lv_obj_t* title = makeLabel(liftEmpty, 0, 0, &lv_font_montserrat_16, color::text,
+	lv_obj_t* title = makeLabel(liftEmpty, 0, 0, type::number(), color::text,
 								"No lift motors set up");
 	lv_obj_align(title, LV_ALIGN_CENTER, 0, -12);
-	lv_obj_t* hint = makeLabel(liftEmpty, 0, 0, &lv_font_montserrat_12, color::muted,
+	lv_obj_t* hint = makeLabel(liftEmpty, 0, 0, type::body(), color::muted,
 							   "Add a lift motor group in src/main.cpp");
 	lv_obj_align(hint, LV_ALIGN_CENTER, 0, 14);
 
-	summary = makeLabel(page, margin + 2, 42, &lv_font_montserrat_12, color::muted, "");
+	summary = makeLabel(page, margin + 2, 42, type::body(), color::muted, "");
 	showTab(DriveTab);
 }
 
 void updateDiagnosticsPage(const SystemStatus& status) {
 	latest = status;
 	hasStatus = true;
+	recordHistory(status);
 	refresh();
 }
 }

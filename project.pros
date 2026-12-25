@@ -1,7 +1,7 @@
 {
   "py/object": "pros.conductor.project.Project",
   "py/state": {
-    "project_name": "basilisk_codebase",
+    "project_name": "Vision UI",
     "target": "v5",
     "templates": {
       "LemLib": {

@@ -1,6 +1,7 @@
 #include "ui/ui.hpp"
 #include "common.hpp"
 
+#include <cstdio>
 #include <cstring>
 
 namespace ui {
@@ -16,6 +17,13 @@ lv_obj_t* makeBox(lv_obj_t* parent, int x, int y, int width, int height,
 	lv_obj_set_style_radius(box, radius, 0);
 	lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
 	lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE);
+	if (radius == cardRadius) {
+		// A hairline edge. An outline, unlike a border, does not move the contents.
+		lv_obj_set_style_outline_width(box, 1, 0);
+		lv_obj_set_style_outline_pad(box, -1, 0);
+		lv_obj_set_style_outline_color(box, hex(color::border), 0);
+		lv_obj_set_style_outline_opa(box, LV_OPA_60, 0);
+	}
 	return box;
 }
 
@@ -34,15 +42,58 @@ lv_obj_t* makeButton(lv_obj_t* parent, int x, int y, int width, int height,
 					 lv_event_cb_t onClick, void* userData) {
 	lv_obj_t* button = makeBox(parent, x, y, width, height, color::surface);
 	lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, 0);
+	lv_obj_set_style_outline_width(button, 0, 0);
 	lv_obj_set_style_border_width(button, 1, 0);
 	lv_obj_set_style_border_color(button, hex(color::border), 0);
-	lv_obj_set_style_bg_color(button, hex(color::raised), LV_STATE_PRESSED);
+	makePressable(button);
 	lv_obj_t* label = makeLabel(button, 0, 0, font, color::text, text);
 	lv_obj_center(label);
 	if (onClick != nullptr) {
 		lv_obj_add_event_cb(button, onClick, LV_EVENT_CLICKED, userData);
 	}
 	return button;
+}
+
+void makePressable(lv_obj_t* object) {
+	// Only colours animate: they cost one small redraw, unlike opacity or size.
+	static const lv_style_prop_t properties[] = {LV_STYLE_BG_COLOR, LV_STYLE_BORDER_COLOR,
+												 LV_STYLE_PROP_INV};
+	static lv_style_transition_dsc_t fade;
+	static lv_style_t released;
+	static bool ready = false;
+	if (!ready) {
+		ready = true;
+		lv_style_transition_dsc_init(&fade, properties, lv_anim_path_ease_out, transitionMs, 0,
+									 nullptr);
+		lv_style_init(&released);
+		lv_style_set_transition(&released, &fade);
+	}
+	lv_obj_add_flag(object, LV_OBJ_FLAG_CLICKABLE);
+	lv_obj_add_style(object, &released, LV_STATE_DEFAULT);
+	lv_obj_set_style_bg_color(object, hex(color::raised), LV_STATE_PRESSED);
+}
+
+Condition systemCondition(const SystemStatus& status) {
+	Condition result{"", color::amber};
+	if (!status.imu.connected) {
+		std::snprintf(result.text, sizeof(result.text), "No IMU");
+		result.color = color::red;
+	} else if (status.imuCalibrating) {
+		std::snprintf(result.text, sizeof(result.text), "Calibrating");
+	} else if (!status.controllerConnected) {
+		std::snprintf(result.text, sizeof(result.text), "No remote");
+		result.color = color::red;
+	} else if (status.batteryPercent < lowBatteryPercent) {
+		std::snprintf(result.text, sizeof(result.text), "Low %.0f%%",
+					  static_cast<double>(status.batteryPercent));
+		result.color = color::red;
+	} else {
+		std::snprintf(result.text, sizeof(result.text), LV_SYMBOL_BATTERY_FULL " %.0f%%",
+					  static_cast<double>(status.batteryPercent));
+		result.color = color::muted;
+	}
+	return result;
 }
 
 void setText(lv_obj_t* label, const char* text) {
@@ -58,10 +109,15 @@ void setTextColor(lv_obj_t* label, std::uint32_t value) {
 	}
 }
 
-void setHighlighted(lv_obj_t* button, bool highlighted, std::uint32_t accent) {
-	lv_obj_set_style_bg_color(button, hex(highlighted ? color::raised : color::surface), 0);
-	lv_obj_set_style_border_color(button, hex(highlighted ? accent : color::border), 0);
+// The active choice is filled, with only a faintly tinted edge.
+void setHighlighted(lv_obj_t* button, bool highlighted, std::uint32_t tint) {
+	const lv_color_t edge = highlighted
+		? lv_color_mix(hex(tint), hex(color::selected), LV_OPA_40)
+		: hex(color::border);
+	lv_obj_set_style_bg_color(button, hex(highlighted ? color::selected : color::surface), 0);
+	lv_obj_set_style_border_color(button, edge, 0);
 	lv_obj_set_style_border_width(button, highlighted ? 2 : 1, 0);
+	lv_obj_set_style_outline_width(button, 0, 0);
 }
 
 namespace {
@@ -76,8 +132,8 @@ struct NavEntry {
 	const char* caption;
 };
 constexpr NavEntry navEntries[pageCount] = {
-	{LV_SYMBOL_PLAY, "AUTO"},
-	{LV_SYMBOL_CHARGE, "STATS"},
+	{LV_SYMBOL_PLAY, "Auto"},
+	{LV_SYMBOL_CHARGE, "Stats"},
 	{LV_SYMBOL_SETTINGS, "PID"},
 };
 
@@ -89,6 +145,8 @@ lv_obj_t* navMarkers[pageCount];
 lv_obj_t* navIcons[pageCount];
 lv_obj_t* navCaptions[pageCount];
 lv_obj_t* alertDot = nullptr;
+// System condition on the STATS and PID pages; AUTO shows it in its own header.
+lv_obj_t* conditionLabels[2];
 int activePage = -1;
 
 SystemStatus status;
@@ -107,8 +165,7 @@ void showActivePage(int index) {
 	activePage = index;
 	for (int i = 0; i < pageCount; ++i) {
 		const bool active = i == index;
-		lv_obj_set_style_bg_color(navButtons[i], hex(active ? color::raised : color::surface), 0);
-		setTextColor(navIcons[i], active ? color::cyan : color::muted);
+		setTextColor(navIcons[i], active ? color::text : color::muted);
 		setTextColor(navCaptions[i], active ? color::text : color::muted);
 		if (active) {
 			lv_obj_remove_flag(navMarkers[i], LV_OBJ_FLAG_HIDDEN);
@@ -151,6 +208,12 @@ void onStatus(lv_timer_t*) {
 		lv_obj_remove_flag(alertDot, LV_OBJ_FLAG_HIDDEN);
 		lv_obj_set_style_bg_color(alertDot, hex(alert), 0);
 	}
+	const Condition condition = systemCondition(status);
+	for (lv_obj_t* label : conditionLabels) {
+		setText(label, condition.text);
+		setTextColor(label, condition.color);
+	}
+	updateAutonStatus(status);
 	updateDiagnosticsPage(status);
 }
 
@@ -184,15 +247,17 @@ void createNavigationRail(lv_obj_t* screen) {
 	constexpr int entryHeight = screenHeight / pageCount;
 	for (int i = 0; i < pageCount; ++i) {
 		lv_obj_t* button = makeBox(rail, 0, i * entryHeight, railWidth, entryHeight, color::surface, 0);
-		lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
+		makePressable(button);
 		lv_obj_add_event_cb(button, onNavClicked, LV_EVENT_CLICKED,
 							reinterpret_cast<void*>(static_cast<std::intptr_t>(i)));
 		navButtons[i] = button;
-		navMarkers[i] = makeBox(button, 0, 14, 3, entryHeight - 28, color::cyan, 1);
+		// A soft pill behind the active entry, created first so it sits underneath.
+		navMarkers[i] = makeBox(button, 4, 12, railWidth - 8, entryHeight - 24, color::selected,
+								14);
 
 		navIcons[i] = makeLabel(button, 0, 0, &lv_font_montserrat_20, color::muted, navEntries[i].icon);
 		lv_obj_align(navIcons[i], LV_ALIGN_CENTER, 0, -9);
-		navCaptions[i] = makeLabel(button, 0, 0, &lv_font_montserrat_10, color::muted, navEntries[i].caption);
+		navCaptions[i] = makeLabel(button, 0, 0, type::caption(), color::muted, navEntries[i].caption);
 		lv_obj_align(navCaptions[i], LV_ALIGN_CENTER, 0, 16);
 	}
 	alertDot = makeBox(navButtons[1], railWidth - 11, 12, 7, 7, color::red, LV_RADIUS_CIRCLE);
@@ -233,12 +298,19 @@ void create(Backend& source) {
 	createDiagnosticsPage(pages[1]);
 	createPidPage(pages[2], source);
 	showActivePage(0);
+	// Right-aligned in space each page already leaves empty.
+	conditionLabels[0] = makeLabel(pages[1], 0, 0, type::caption(), color::muted, "");
+	lv_obj_align(conditionLabels[0], LV_ALIGN_TOP_RIGHT, -8, 43);
+	conditionLabels[1] = makeLabel(pages[2], 0, 0, type::caption(), color::muted, "");
+	lv_obj_align(conditionLabels[1], LV_ALIGN_TOP_RIGHT, -(pageWidth - 292), 13);
 
 	matchScreen = createMatchScreen();
 	pageTimers[0] = lv_timer_create(onFrame, framePeriodMs, nullptr);
 	pageTimers[1] = lv_timer_create(onStatus, statusPeriodMs, nullptr);
 	pageTimers[2] = lv_timer_create(onPid, pidPeriodMs, nullptr);
 	lv_timer_create(onMode, modePeriodMs, nullptr);
+	onStatus(nullptr); // fill the pages before they are first drawn
+	onPid(nullptr);
 	onMode(nullptr); // the program may start with a match already running
 }
 }

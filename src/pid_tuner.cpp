@@ -11,8 +11,6 @@ constexpr float maximumGain = 999;
 constexpr std::uint32_t repeatDelayMs = 400;
 constexpr std::uint32_t repeatPeriodMs = 100;
 constexpr std::uint32_t minimumMotionMs = 150;
-constexpr float driveTolerance = 1.0f; // inches
-constexpr float turnTolerance = 2.0f;  // degrees
 
 float& gainAt(ui::Gains& gains, int index) {
 	return index == 0 ? gains.kP : index == 1 ? gains.kI : gains.kD;
@@ -87,7 +85,7 @@ bool Tuner::adjust(int amount) {
 void Tuner::finishTest() {
 	const int loop = static_cast<int>(state.loop);
 	ui::PidRun& run = state.current[loop];
-	const float tolerance = loop == 0 ? driveTolerance : turnTolerance;
+	const float tolerance = ui::settleBand[loop];
 	float peak = 0;
 	int lastOutside = -1;
 	for (int i = 0; i < run.count; ++i) {

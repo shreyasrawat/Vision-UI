@@ -31,6 +31,9 @@ lv_obj_t* stepValue = nullptr;
 lv_obj_t* chart = nullptr;
 lv_obj_t* emptyNote = nullptr;
 lv_obj_t* metricValues[3];
+lv_obj_t* metricChanges[3]; // against the previous run
+lv_obj_t* unitLabel = nullptr;
+lv_obj_t* previousLegend = nullptr;
 lv_obj_t* message = nullptr;
 
 // Rounds up to 1, 2 or 5 times a power of ten for readable axis labels.
@@ -60,7 +63,7 @@ void drawAxisText(lv_layer_t* layer, int x1, int y1, int x2, lv_text_align_t ali
 				  const char* text) {
 	lv_draw_label_dsc_t label;
 	lv_draw_label_dsc_init(&label);
-	label.font = &lv_font_montserrat_10;
+	label.font = type::caption();
 	label.color = hex(color::muted);
 	label.align = align;
 	label.text = text;
@@ -116,6 +119,21 @@ void drawChart(lv_event_t* event) {
 		return bottom - static_cast<int>(std::lround((v - low) / (high - low) * (bottom - top)));
 	};
 
+	// The band a response must stay inside to count as settled.
+	const PidRun& reference = current.valid ? current : previous;
+	if (reference.valid) {
+		lv_draw_rect_dsc_t band;
+		lv_draw_rect_dsc_init(&band);
+		band.bg_color = hex(color::steel);
+		band.bg_opa = LV_OPA_20;
+		lv_area_t area;
+		area.x1 = left;
+		area.x2 = right;
+		area.y1 = LV_MAX(py(reference.target + settleBand[loop]), top);
+		area.y2 = LV_MIN(py(reference.target - settleBand[loop]), bottom);
+		lv_draw_rect(layer, &band, &area);
+	}
+
 	char text[16];
 	for (float v = low; v <= high + yStep / 2; v += yStep) {
 		drawSegment(layer, left, py(v), right, py(v), color::raised, 1);
@@ -138,24 +156,61 @@ void drawChart(lv_event_t* event) {
 		}
 	};
 
-	const PidRun& reference = current.valid ? current : previous;
+	// Axes.
+	drawSegment(layer, left, top, left, bottom, color::muted, 1);
+	drawSegment(layer, left, bottom, right, bottom, color::muted, 1);
+
+	// Where the latest run settled.
+	if (current.valid && current.complete && current.settleTimeS >= 0) {
+		const int x = px(current.settleTimeS);
+		for (int y = top; y < bottom; y += 6) {
+			drawSegment(layer, x, y, x, y + 2 < bottom ? y + 2 : bottom, color::accent, 1);
+		}
+	}
 	if (reference.valid) {
 		const int y = py(reference.target);
 		for (int x = left; x < right; x += 10) {
-			drawSegment(layer, x, y, x + 5 < right ? x + 5 : right, y, color::amber, 1);
+			drawSegment(layer, x, y, x + 5 < right ? x + 5 : right, y, color::reverse, 1);
 		}
 	}
 	if (previous.valid) {
-		drawRun(previous, color::violet, 1);
+		drawRun(previous, color::steel, 1);
 	}
 	if (current.valid) {
-		drawRun(current, color::cyan, 2);
+		drawRun(current, color::accent, 2);
 	}
 }
 
 void createLegend(lv_obj_t* parent, int x, std::uint32_t swatch, const char* text) {
 	makeBox(parent, x, 9, 10, 3, swatch, 1);
-	makeLabel(parent, x + 14, 4, &lv_font_montserrat_10, color::muted, text);
+	makeLabel(parent, x + 14, 4, type::caption(), color::muted, text);
+}
+
+// How each metric moved since the previous run. Smaller is better for all three;
+// the arrow gives the direction.
+void showChanges(const PidRun& run, const PidRun& before) {
+	const bool both = run.valid && run.complete && before.valid && before.complete;
+	const bool settled = both && run.settleTimeS >= 0 && before.settleTimeS >= 0;
+	const float changes[3] = {
+		both ? run.overshootPercent - before.overshootPercent : 0,
+		settled ? run.settleTimeS - before.settleTimeS : 0,
+		both ? std::fabs(run.finalError) - std::fabs(before.finalError) : 0,
+	};
+	constexpr const char* formats[3] = {"%s%.1f", "%s%.2f", "%s%.2f"};
+	for (int i = 0; i < 3; ++i) {
+		char text[24] = "";
+		if (std::fabs(changes[i]) >= (i == 0 ? 0.05f : 0.005f)) {
+			std::snprintf(text, sizeof(text), formats[i],
+						  changes[i] > 0 ? LV_SYMBOL_UP : LV_SYMBOL_DOWN,
+						  static_cast<double>(std::fabs(changes[i])));
+			// Drop the leading zero to fit beside the value: ".42".
+			char* zero = std::strstr(text, "0.");
+			if (zero != nullptr && (zero == text || zero[-1] < '0' || zero[-1] > '9')) {
+				std::memmove(zero, zero + 1, std::strlen(zero));
+			}
+		}
+		setText(metricChanges[i], text);
+	}
 }
 
 void onLoopClicked(lv_event_t* event) {
@@ -170,47 +225,52 @@ void onTunerClicked(lv_event_t*) {
 
 void createPidPage(lv_obj_t* page, Backend& source) {
 	backend = &source;
-	makeLabel(page, 8, 9, &lv_font_montserrat_16, color::text, "PID LAB");
-	constexpr const char* loopNames[loopCount] = {"DRIVE", "TURN"};
+	makeLabel(page, 8, 9, type::number(), color::text, "PID Lab");
+	constexpr const char* loopNames[loopCount] = {"Drive", "Turn"};
 	for (int i = 0; i < loopCount; ++i) {
 		loopButtons[i] = makeButton(page, 96 + i * 66, 5, 62, 28, loopNames[i],
-									&lv_font_montserrat_12, onLoopClicked,
+									type::body(), onLoopClicked,
 									reinterpret_cast<void*>(static_cast<std::uintptr_t>(i)));
 	}
-	tunerButton = makeButton(page, pageWidth - 138, 5, 130, 28, "START TUNER",
-							 &lv_font_montserrat_12, onTunerClicked, nullptr);
+	tunerButton = makeButton(page, pageWidth - 138, 5, 130, 28, "Start tuner",
+							 type::body(), onTunerClicked, nullptr);
 	tunerLabel = lv_obj_get_child(tunerButton, 0);
 
 	constexpr const char* gainNames[3] = {"kP", "kI", "kD"};
 	constexpr int gainWidth = 112;
 	for (int i = 0; i < 3; ++i) {
 		gainBoxes[i] = makeBox(page, 8 + i * (gainWidth + 4), 39, gainWidth, 32);
-		makeLabel(gainBoxes[i], 10, 9, &lv_font_montserrat_12, color::muted, gainNames[i]);
-		gainValues[i] = makeLabel(gainBoxes[i], 0, 0, &lv_font_montserrat_16, color::text, "");
+		makeLabel(gainBoxes[i], 10, 9, type::body(), color::muted, gainNames[i]);
+		gainValues[i] = makeLabel(gainBoxes[i], 0, 0, type::number(), color::text, "");
 		lv_obj_align(gainValues[i], LV_ALIGN_RIGHT_MID, -10, 0);
 	}
 	lv_obj_t* stepBox = makeBox(page, 8 + 3 * (gainWidth + 4), 39,
 								pageWidth - 16 - 3 * (gainWidth + 4), 32);
-	makeLabel(stepBox, 8, 3, &lv_font_montserrat_10, color::muted, "STEP");
-	stepValue = makeLabel(stepBox, 8, 15, &lv_font_montserrat_12, color::text, "");
+	makeLabel(stepBox, 8, 3, type::caption(), color::muted, "STEP");
+	stepValue = makeLabel(stepBox, 8, 15, type::body(), color::text, "");
 
 	chart = makeBox(page, chartX, chartY, chartWidth, chartHeight);
 	lv_obj_add_event_cb(chart, drawChart, LV_EVENT_DRAW_MAIN_END, nullptr);
-	createLegend(chart, plotLeft, color::cyan, "Response");
-	createLegend(chart, plotLeft + 80, color::amber, "Target");
-	createLegend(chart, plotLeft + 148, color::violet, "Previous run");
-	emptyNote = makeLabel(chart, 0, 0, &lv_font_montserrat_12, color::muted, "");
+	createLegend(chart, plotLeft, color::accent, "Response");
+	createLegend(chart, plotLeft + 80, color::reverse, "Target");
+	createLegend(chart, plotLeft + 148, color::steel, "Previous run");
+	// The legend entry also gives the gains that run used.
+	previousLegend = lv_obj_get_child(chart, -1);
+	unitLabel = makeLabel(chart, 8, 4, type::caption(), color::muted, "");
+	emptyNote = makeLabel(chart, 0, 0, type::body(), color::muted, "");
 	lv_obj_align(emptyNote, LV_ALIGN_CENTER, 14, 0);
 
 	constexpr const char* metricNames[3] = {"OVERSHOOT", "SETTLE TIME", "FINAL ERROR"};
 	constexpr int metricWidth = 84;
 	for (int i = 0; i < 3; ++i) {
 		lv_obj_t* box = makeBox(page, 8 + i * (metricWidth + 4), 204, metricWidth, 32);
-		makeLabel(box, 8, 2, &lv_font_montserrat_10, color::muted, metricNames[i]);
-		metricValues[i] = makeLabel(box, 8, 15, &lv_font_montserrat_12, color::text, "--");
+		makeLabel(box, 8, 2, type::caption(), color::muted, metricNames[i]);
+		metricValues[i] = makeLabel(box, 8, 15, type::body(), color::text, "--");
+		metricChanges[i] = makeLabel(box, 0, 0, type::caption(), color::muted, "");
+		lv_obj_align(metricChanges[i], LV_ALIGN_BOTTOM_RIGHT, -5, -3);
 	}
 	const int messageX = 8 + 3 * (metricWidth + 4) + 4;
-	message = makeLabel(page, messageX, 206, &lv_font_montserrat_10, color::muted, "");
+	message = makeLabel(page, messageX, 206, type::caption(), color::muted, "");
 	lv_obj_set_width(message, pageWidth - messageX - 8);
 	lv_label_set_long_mode(message, LV_LABEL_LONG_WRAP);
 }
@@ -226,11 +286,13 @@ void updatePidPage(const PidView& view) {
 	const int loop = static_cast<int>(view.loop);
 	for (int i = 0; i < loopCount; ++i) {
 		setHighlighted(loopButtons[i], i == loop);
+		setTextColor(lv_obj_get_child(loopButtons[i], 0),
+					 i == loop ? color::text : color::muted);
 	}
 	const bool on = view.state != TunerState::Off;
 	setHighlighted(tunerButton, on, color::green);
-	setText(tunerLabel, view.state == TunerState::Running ? LV_SYMBOL_PLAY " TESTING"
-						: on ? LV_SYMBOL_POWER " TUNER ON" : "START TUNER");
+	setText(tunerLabel, view.state == TunerState::Running ? LV_SYMBOL_PLAY " Testing"
+						: on ? LV_SYMBOL_POWER " Tuner on" : "Start tuner");
 
 	char text[48];
 	const Gains& gains = view.gains[loop];
@@ -241,13 +303,13 @@ void updatePidPage(const PidView& view) {
 		lv_obj_align(gainValues[i], LV_ALIGN_RIGHT_MID, -10, 0);
 		const bool selected = on && view.selectedGain == i;
 		setHighlighted(gainBoxes[i], selected);
-		setTextColor(gainValues[i], selected ? color::cyan : color::text);
+		setTextColor(gainValues[i], selected ? color::accent : color::text);
 	}
 	std::snprintf(text, sizeof(text), "%g", static_cast<double>(view.step));
 	setText(stepValue, text);
 
 	const PidRun& run = view.current[loop];
-	const char* unit = loop == 0 ? "in" : "\xC2\xB0";
+	const char* unit = loop == 0 ? " in" : "\xC2\xB0";
 	if (run.valid && run.complete) {
 		std::snprintf(text, sizeof(text), "%.1f%%", static_cast<double>(run.overshootPercent));
 		setText(metricValues[0], text);
@@ -259,19 +321,31 @@ void updatePidPage(const PidView& view) {
 		setText(metricValues[1], text);
 		// Avoid showing "-0.00".
 		const float error = std::fabs(run.finalError) < 0.005f ? 0 : run.finalError;
-		std::snprintf(text, sizeof(text), "%.2f %s", static_cast<double>(error), unit);
+		std::snprintf(text, sizeof(text), "%.2f%s", static_cast<double>(error), unit);
 		setText(metricValues[2], text);
 	} else {
 		for (lv_obj_t* metric : metricValues) {
 			setText(metric, "--");
 		}
 	}
+	setText(unitLabel, loop == 0 ? "in" : "deg");
+	showChanges(run, view.previous[loop]);
+	const PidRun& before = view.previous[loop];
+	if (before.valid) {
+		std::snprintf(text, sizeof(text), "Previous  kP %g  kI %g  kD %g",
+					  static_cast<double>(std::round(before.gains.kP * 1000) / 1000),
+					  static_cast<double>(std::round(before.gains.kI * 1000) / 1000),
+					  static_cast<double>(std::round(before.gains.kD * 1000) / 1000));
+		setText(previousLegend, text);
+	} else {
+		setText(previousLegend, "Previous run");
+	}
 	setText(message, view.message);
 
 	const bool hasData = run.valid || view.previous[loop].valid;
 	setText(emptyNote, hasData ? ""
 					   : on ? "Press A on the controller to run a test"
-							: "Tap START TUNER, then press A to test");
+							: "Tap Start tuner, then press A to test");
 	lv_obj_align(emptyNote, LV_ALIGN_CENTER, 14, 0);
 	lv_obj_invalidate(chart);
 }

@@ -4,7 +4,7 @@
 // illustration of the planned targets, not a physics simulation: the robot
 // travels in straight lines between waypoints.
 
-#include "auton_path.hpp"
+#include "autons.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -22,23 +22,23 @@ public:
 	static constexpr std::size_t maxSteps = 48;
 	static constexpr float endPauseMs = 1500;
 
-	void load(const auton_path::Routine& source) {
+	void load(const autons::Routine& source) {
 		routine = &source;
 		stepCount = source.stepCount < maxSteps ? source.stepCount : maxSteps;
 		PreviewPose pose{static_cast<float>(source.waypoints[0].x),
 						 static_cast<float>(source.waypoints[0].y), source.startHeading};
 		totalMs = 0;
 		for (std::size_t i = 0; i < stepCount; ++i) {
-			const auton_path::Step& step = source.steps[i];
+			const autons::Step& step = source.steps[i];
 			Segment& segment = segments[i];
 			segment.from = pose;
 			segment.to = pose;
-			if (step.type == auton_path::StepType::Turn) {
+			if (step.type == autons::StepType::Turn) {
 				segment.to.heading = pose.heading + shortestTurn(pose.heading, step.heading);
 				segment.alignMs = 0;
 				segment.durationMs = 350 + std::fabs(segment.to.heading - pose.heading) * 4.0f;
 			} else {
-				const auton_path::Waypoint& target = source.waypoints[step.waypoint];
+				const autons::Waypoint& target = source.waypoints[step.waypoint];
 				segment.to.x = static_cast<float>(target.x);
 				segment.to.y = static_cast<float>(target.y);
 				const float dx = segment.to.x - pose.x;
@@ -95,7 +95,7 @@ public:
 		const Segment& segment = segments[currentStep()];
 		const float local = clamp(timeMs - segment.startMs, 0, segment.durationMs);
 		PreviewPose result = segment.from;
-		if (routine->steps[currentStep()].type == auton_path::StepType::Turn) {
+		if (routine->steps[currentStep()].type == autons::StepType::Turn) {
 			const float t = ease(local / segment.durationMs);
 			result.heading += (segment.to.heading - segment.from.heading) * t;
 			return result;
@@ -135,7 +135,7 @@ private:
 		return change;
 	}
 
-	const auton_path::Routine* routine = nullptr;
+	const autons::Routine* routine = nullptr;
 	Segment segments[maxSteps] = {};
 	std::size_t stepCount = 0;
 	float totalMs = 0;
