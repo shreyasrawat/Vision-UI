@@ -13,7 +13,6 @@ struct Hardware {
 	pros::MotorGroup& rightMotors;
 	pros::Imu& imu;
 	pros::Rotation& vertical;
-	pros::Rotation& horizontal;
 	pros::Controller& controller;
 	const lemlib::ControllerSettings& drivePid;
 	const lemlib::ControllerSettings& turnPid;

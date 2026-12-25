@@ -140,10 +140,10 @@ lv_obj_t* createMatchScreen() {
 		lv_image_set_src(image, &picture);
 		lv_obj_center(image);
 	} else {
-		lv_obj_t* title = makeLabel(screen, 0, 0, &lv_font_montserrat_24, color::text,
+		lv_obj_t* title = makeLabel(screen, 0, 0, type::reading(), color::text,
 									"MATCH MODE");
 		lv_obj_align(title, LV_ALIGN_CENTER, 0, -14);
-		lv_obj_t* note = makeLabel(screen, 0, 0, &lv_font_montserrat_12, color::muted,
+		lv_obj_t* note = makeLabel(screen, 0, 0, type::body(), color::muted,
 								   LV_SYMBOL_WARNING " No SD match image");
 		lv_obj_align(note, LV_ALIGN_CENTER, 0, 18);
 	}
