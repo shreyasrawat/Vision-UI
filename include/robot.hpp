@@ -7,6 +7,8 @@
 
 namespace robot {
 
+// Everything the Brain screen needs from your robot. It is filled in by
+// initialize() in src/main.cpp.
 struct Hardware {
 	lemlib::Chassis& chassis;
 	pros::MotorGroup& leftMotors;

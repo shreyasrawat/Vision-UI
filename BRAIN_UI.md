@@ -40,10 +40,10 @@ Tap a tab along the top. Every reading uses the same card.
   limiting themselves). Unplugged devices are red.
 - A dot on a tab shows which one needs attention. The dot on the rail repeats it
   on every page.
-- **Lift motors** are not set up yet. Declare a motor group in `src/main.cpp`
+- **Lift motors:** declare a motor group in `src/main.cpp`
   (up to 6 motors) and pass its address as the last item given to
   `robot::startInterface`, after `angularPID`:
-  `pros::MotorGroup liftMotors({10, 11});` and `..., angularPID, &liftMotors});`
+  `pros::MotorGroup liftMotors({LIFT_A, LIFT_B});` and `..., angularPID, &liftMotors});`
 
 ## PID: graphs and tuning
 Tap **Start tuner** on the Brain. It is unavailable while field control is connected.
