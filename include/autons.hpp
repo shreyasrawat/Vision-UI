@@ -12,6 +12,7 @@ namespace autons {
 
 constexpr std::size_t maxRoutines = 4;
 constexpr std::size_t maxWaypoints = 24;
+constexpr std::size_t maxSteps = 48;
 
 enum class StepType { Move, Turn };
 

@@ -19,7 +19,7 @@ struct PreviewPose {
 
 class PathPreview {
 public:
-	static constexpr std::size_t maxSteps = 48;
+	static constexpr std::size_t maxSteps = autons::maxSteps;
 	static constexpr float endPauseMs = 1500;
 
 	void load(const autons::Routine& source) {

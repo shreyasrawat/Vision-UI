@@ -1,12 +1,11 @@
+// Robot setup: ports, measurements, PID values and devices. This is the file to
+// edit when you move the project to your own robot (see docs/CONFIGURATION.md).
+// Driver controls are in src/controls.cpp.
+
 #include "main.h"
+#include "devices.hpp"
 #include "robot.hpp"
-#include "lemlib/chassis/chassis.hpp"
-#include "lemlib/chassis/trackingWheel.hpp"
-#include "pros/abstract_motor.hpp"
-#include "pros/adi.hpp"
 #include "lemlib/api.hpp"
-#include "pros/misc.h"
-#include "pros/misc.hpp"
 
 // ============================================================================
 // STEP 1: tell the code where your devices are plugged in.
@@ -39,7 +38,7 @@ pros::Rotation vertical(ODOM_ROTATION);
 
 pros::Imu imu(IMU_PORT);
 
-pros::Controller Master(pros::E_CONTROLLER_MASTER);
+pros::Controller controller(pros::E_CONTROLLER_MASTER);
 
 // ============================================================================
 // STEP 2: describe your robot. These numbers decide how far "24 inches" really
@@ -57,30 +56,30 @@ lemlib::Drivetrain drivetrain(
 // ============================================================================
 // STEP 3: tune PID. lateralPID controls driving, angularPID controls turning.
 // Use the PID page on the Brain to try values, then type the good ones here
-// (the tuner does not save them). See README.md.
+// (the tuner does not save them). See docs/CONFIGURATION.md.
 // ============================================================================
 lemlib::ControllerSettings lateralPID(
     5,  // proportional gain (kP)
     0,  // integral gain (kI)
     4, // derivative gain (kD)
-    0, // anti windup
-    0, // small error range, in inches 1
-    0, // small error range timeout, in milliseconds 100
-    0, // large error range, in inches 3
-    0, // large error range timeout, in milliseconds 500
-    0 // maximum acceleration (slew) 20
+    0,  // anti windup
+    0,  // small error range, in inches (0 = off)
+    0,  // small error range timeout, in milliseconds
+    0,  // large error range, in inches (0 = off)
+    0,  // large error range timeout, in milliseconds
+    0   // maximum acceleration (slew, 0 = off)
 );
 
 lemlib::ControllerSettings angularPID(
     7.9,  // proportional gain (kP)
     0,  // integral gain (kI)
     35, // derivative gain (kD)
-    0, // anti windup
-    0.1, // small error range, in inches 1
-    1000, // small error range timeout, in milliseconds 100
-    0, // large error range, in inches 3
-    0, // large error range timeout, in milliseconds 500
-    0 // maximum acceleration (slew) 20
+    0,     // anti windup
+    0.1,   // small error range, in degrees
+    1000,  // small error range timeout, in milliseconds
+    0,     // large error range, in degrees (0 = off)
+    0,     // large error range timeout, in milliseconds
+    0      // maximum acceleration (slew, 0 = off)
 );
 
 // Joystick feel during driver control. These do not affect autonomous.
@@ -122,49 +121,6 @@ lemlib::Chassis chassis(
 void initialize() {
 	// The screen starts first so it is visible while the IMU calibrates.
 	robot::startInterface({chassis, leftMotors, rightMotors, imu, vertical,
-						   Master, lateralPID, angularPID, &liftMotors});
+						   controller, lateralPID, angularPID, &liftMotors});
 	chassis.calibrate(); // keep the robot still while this runs
 }
-
-// Driver control. L1/L2 work the claw, R1/R2 the lift, left stick drives and
-// right stick turns.
-void opcontrol() {
-	robot::beginDriverControl();
-	while (true) {
-		if (Master.get_digital(pros::E_CONTROLLER_DIGITAL_L1)) {
-			claw.retract();
-		} else if (Master.get_digital(pros::E_CONTROLLER_DIGITAL_L2)) {
-			claw.extend();
-		}
-		if (Master.get_digital(pros::E_CONTROLLER_DIGITAL_R1)) {
-			liftMotors.move(127);
-		} else if (Master.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) {
-			liftMotors.move(-127);
-		} else {
-			liftMotors.move(0);
-		}
-
-		// A PID test started from the controller takes over the drivetrain.
-		const bool tunerOwnsDrive = robot::updateTuner();
-		if (!tunerOwnsDrive) {
-			// A runs the selected auto for practice. This also works during a
-			// match, so remove these lines if you don't want that.
-			if (Master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A)) {
-				robot::runSelectedAutonomous();
-			} else {
-				int leftY = Master.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
-				int rightX = Master.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
-				chassis.arcade(leftY, rightX);
-			}
-		}
-		pros::delay(10);
-	}
-}
-
-// Runs during the autonomous period. You normally don't edit this: write your
-// routines in src/autons.cpp and pick one on the Brain screen.
-void autonomous() {
-	robot::runSelectedAutonomous();
-}
-
-void disabled() {}

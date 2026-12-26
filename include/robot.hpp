@@ -29,6 +29,8 @@ void beginDriverControl();
 // Call every opcontrol loop. Returns true while a PID test is driving the
 // robot, in which case driver input must not be sent to the drivetrain.
 bool updateTuner();
+// True while the tuner is switched on. A starts a test then, not the auto.
+bool tunerEnabled();
 // Runs the routine selected on the Brain.
 void runSelectedAutonomous();
 }

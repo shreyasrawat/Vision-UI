@@ -55,7 +55,7 @@ Tap **Start tuner** on the Brain. It is unavailable while field control is conne
 | L1 / R1 | smaller / larger step (0.001 to 10) |
 | X | switch between DRIVE and TURN |
 | Y | restore the values written in the code |
-| A | run a test |
+| A | run a test (while the tuner is on, A never starts the autonomous) |
 | B, or move a joystick | stop the test |
 
 - A DRIVE test moves **24 in**; a TURN test rotates **90°**. After each completed test
@@ -67,17 +67,6 @@ Tap **Start tuner** on the Brain. It is unavailable while field control is conne
   autonomous runs in that session). Copy good values into `lateralPID` / `angularPID`
   in `src/main.cpp`.
 
-## Adding or changing a routine
-Edit `src/autons.cpp`. The autonomous runner and Brain preview use the same
-coordinates and steps from this file.
-
-## Code layout
-| File | Contents |
-|---|---|
-| `src/ui/` | the three screen pages (LVGL) |
-| `src/autons.cpp` | autonomous routines, coordinates and LemLib commands |
-| `src/pid_tuner.cpp` | tuner controls, recording and metrics |
-| `src/robot.cpp` | connects hardware to the screen and tuner; dispatches autonomous |
-
-Only change screen widgets from LVGL timers or event callbacks: `lv_lock` does
-nothing in this PROS build.
+## More
+- Writing routines: [AUTONOMOUS.md](AUTONOMOUS.md)
+- Code layout: [ARCHITECTURE.md](ARCHITECTURE.md)

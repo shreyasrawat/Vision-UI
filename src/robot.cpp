@@ -288,6 +288,10 @@ bool updateTuner() {
 	return running || command.action == tuner::Action::CancelTest;
 }
 
+bool tunerEnabled() {
+	return tunerOn.load();
+}
+
 void runSelectedAutonomous() {
 	autons::runSelected(hardware->chassis, selected.load());
 }

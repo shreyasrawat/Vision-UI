@@ -3,7 +3,7 @@
 #include "lemlib/chassis/chassis.hpp"
 
 // ============================================================================
-// THIS IS THE FILE WHERE YOU WRITE AUTOS. See README.md for a full tutorial.
+// THIS IS THE FILE WHERE YOU WRITE AUTOS. See docs/AUTONOMOUS.md for a full tutorial.
 //
 // A routine is two lists:
 //   Waypoints: places on the field, {x, y} in inches. (0, 0) is the middle of
@@ -22,7 +22,6 @@ namespace {
 //   timeoutMs: give up after this long so one stuck move can't stall the auto
 //   maxSpeed:  0 to 127
 //   forwards:  false to drive there backwards
-
 constexpr Step move(std::size_t waypoint, int timeoutMs, int maxSpeed, bool forwards = true) {
 	return {StepType::Move, waypoint, 0, timeoutMs, maxSpeed, forwards};
 }
@@ -52,13 +51,25 @@ constexpr Step farSide2Steps[] = {
 	move(8, 800, 70)
 };
 
-// The list shown on the Brain (4 routines at most). Each entry is:
-//   {name, waypoints, number of waypoints, start heading, steps, number of steps}
-// The two counts are typed by hand: update them when you add or remove entries.
+// Builds one menu entry and counts the two lists for you. A list that is too
+// long for the Brain screen stops the build here.
+template <std::size_t WaypointCount, std::size_t StepCount>
+constexpr Routine makeRoutine(const char* name, const Waypoint (&waypoints)[WaypointCount],
+							  float startHeading, const Step (&steps)[StepCount]) {
+	static_assert(WaypointCount <= maxWaypoints, "Too many waypoints in one routine");
+	static_assert(StepCount <= maxSteps, "Too many steps in one routine");
+	return {name, waypoints, WaypointCount, startHeading, steps, StepCount};
+}
+
+// The list shown on the Brain. Each entry is:
+//   makeRoutine(name, waypoints, start heading, steps)
 constexpr Routine routines[] = {
-	{"NEAR SIDE 2", nearSide2Waypoints, 2, 180, nearSide2Steps, 2},
-	{"FAR SIDE 2", farSide2Waypoints, 9, 0, farSide2Steps, 13},
+	makeRoutine("NEAR SIDE 2", nearSide2Waypoints, 180, nearSide2Steps),
+	makeRoutine("FAR SIDE 2", farSide2Waypoints, 0, farSide2Steps),
 };
+
+static_assert(sizeof(routines) / sizeof(routines[0]) <= maxRoutines,
+			  "The Brain menu holds at most maxRoutines routines");
 
 }
 
@@ -85,7 +96,7 @@ void runSelected(lemlib::Chassis& chassis, std::size_t selected) {
 		} else {
 			const Waypoint& target = routine.waypoints[step.waypoint];
 			chassis.moveToPoint(target.x, target.y, step.timeoutMs,
-								{.forwards = step.forwards, .maxSpeed = step.maxSpeed});
+								{.forwards = step.forwards, .maxSpeed = static_cast<float>(step.maxSpeed)});
 		}
 	}
 }
