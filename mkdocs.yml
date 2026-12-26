@@ -1,0 +1,26 @@
+site_name: Vision UI
+site_description: A Brain screen interface for VEX V5 robots, built on PROS and LemLib.
+repo_url: https://github.com/shreyasrawat/Vision-UI
+edit_uri: edit/main/docs/
+theme: readthedocs
+exclude_docs: |
+  requirements.txt
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Installation: INSTALLATION.md
+      - Adapt it to your robot: ADAPTING.md
+  - Using the robot:
+      - Brain screen: BRAIN_UI.md
+      - PID tuning: PID_TUNING.md
+      - Autonomous routines: AUTONOMOUS.md
+  - Reference:
+      - Configuration: CONFIGURATION.md
+      - Hardware compatibility: HARDWARE_COMPATIBILITY.md
+      - Troubleshooting: TROUBLESHOOTING.md
+  - Building on it:
+      - Extending the code: EXTENDING.md
+      - UI customization: UI_CUSTOMIZATION.md
+      - Architecture: ARCHITECTURE.md
+      - Maintaining: maintaining.md

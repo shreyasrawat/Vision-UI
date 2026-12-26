@@ -1,6 +1,6 @@
 # Configuration
 
-Your robot is described in [`src/main.cpp`](../src/main.cpp). Rebuild and upload after any
+Your robot is described in [`src/main.cpp`](https://github.com/shreyasrawat/Vision-UI/blob/main/src/main.cpp). Rebuild and upload after any
 change. Ports ship as `0` (unset). Measurements and PID values come from the original
 robot, so replace them with yours. [HARDWARE_COMPATIBILITY.md](HARDWARE_COMPATIBILITY.md)
 has examples for other robot shapes.
@@ -64,7 +64,7 @@ const std::vector<robot::Mechanism> mechanisms = {
   appear on the STATS page; keep them to about 7 characters.
 - Delete the entries you don't have. An empty list is fine.
 - A piston that toggles on one button, or two mechanisms that interlock, need your own
-  code in [`src/controls.cpp`](../src/controls.cpp).
+  code in [`src/controls.cpp`](https://github.com/shreyasrawat/Vision-UI/blob/main/src/controls.cpp).
 
 ## Buttons already in use
 

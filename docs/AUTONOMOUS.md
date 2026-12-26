@@ -1,6 +1,6 @@
 # Autonomous routines
 
-Routines live in [`src/autons.cpp`](../src/autons.cpp). The robot and the Brain preview read
+Routines live in [`src/autons.cpp`](https://github.com/shreyasrawat/Vision-UI/blob/main/src/autons.cpp). The robot and the Brain preview read
 the same data.
 
 ## The field
