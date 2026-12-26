@@ -4,6 +4,8 @@ A Brain screen interface for VEX V5 robots, built with [PROS](https://pros.cs.pu
 [LemLib](https://lemlib.readthedocs.io/) and [LVGL](https://lvgl.io/). It is designed so that
 another team can adapt it to its own robot.
 
+**Documentation:** [vision-ui.readthedocs.io](https://vision-ui.readthedocs.io/en/latest/)
+
 ![Autonomous selector](docs/images/ui_autonomous.png)
 
 ## Features
