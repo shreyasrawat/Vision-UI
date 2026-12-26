@@ -1,94 +1,96 @@
 # Configuration
 
-All robot setup is in [`src/main.cpp`](../src/main.cpp). Button mapping is in
-[`src/controls.cpp`](../src/controls.cpp). Values below are what the repository ships with.
-Ports are placeholders; measurements and PID values come from the original robot, so
-replace them with yours.
+Your robot is described in [`src/main.cpp`](../src/main.cpp). Rebuild and upload after any
+change. Ports ship as `0` (unset). Measurements and PID values come from the original
+robot, so replace them with yours. [HARDWARE_COMPATIBILITY.md](HARDWARE_COMPATIBILITY.md)
+has examples for other robot shapes.
 
-## Ports
+## Name
 
-| Name | Device |
-|---|---|
-| `LEFT_FRONT`, `LEFT_MIDDLE`, `LEFT_BACK` | left drive motors |
-| `RIGHT_FRONT`, `RIGHT_MIDDLE`, `RIGHT_BACK` | right drive motors |
-| `LIFT_A`, `LIFT_B` | lift motors |
-| `ODOM_ROTATION` | rotation sensor on the tracking wheel |
-| `IMU_PORT` | inertial sensor |
-| `CLAW_PISTON` | three-wire port letter, `'A'` to `'H'` |
+`ROBOT_NAME` is printed to the PROS terminal at startup. It is not shown on the Brain.
 
-Smart ports are 1 to 21. A negative motor port reverses that motor.
+## Sensors
 
-## Motor groups
-
-| Group | Cartridge in code | Notes |
+| Setting | Shipped | Device object |
 |---|---|---|
-| `leftMotors` | blue (600 rpm) | the screen shows up to 3 per side |
-| `rightMotors` | blue | |
-| `liftMotors` | blue | the screen shows up to 6 |
+| `HAS_IMU` | true | `imu` |
+| `HAS_VERTICAL_WHEEL` | true | `vertical` |
+| `HAS_SECOND_VERTICAL_WHEEL` | false | `vertical2` |
+| `HAS_HORIZONTAL_WHEEL` | false | `horizontal` |
+| `HAS_SECOND_HORIZONTAL_WHEEL` | false | `horizontal2` |
 
-To run without a lift, remove `&liftMotors` from the `robot::startInterface` call, and
-remove the R1/R2 lines in `src/controls.cpp`.
+Set the flag, then set that device's port. Devices whose flag is `false` are ignored.
 
-## Pneumatics
+Each wheel also has a `lemlib::TrackingWheel` line with its wheel size (`NEW_325`, 3.25 in)
+and offset from the robot's centre in inches (`0`). Change both to match your build. With
+two wheels in the same direction the offsets must differ.
 
-`claw` starts retracted. **L1** retracts it and **L2** extends it.
+## Drive motors
+
+```cpp
+constexpr pros::MotorGearset DRIVE_CARTRIDGE = pros::MotorGearset::blue;
+pros::MotorGroup leftMotors({0, 0, 0}, DRIVE_CARTRIDGE);
+pros::MotorGroup rightMotors({0, 0, 0}, DRIVE_CARTRIDGE);
+```
+
+List one port per motor, up to 8 per side. A negative port reverses that motor. Cartridges:
+`red` 100 rpm, `green` 200 rpm, `blue` 600 rpm.
 
 ## Drivetrain
 
-`lemlib::Drivetrain drivetrain`:
+`lemlib::Drivetrain drivetrain`: track width 11 in, `NEW_275` wheels, 450 rpm at the
+wheel, horizontal drift 2 (LemLib's suggestion for all-omni drives). Set your own track
+width, wheel size and rpm after external gearing.
 
-| Value | Shipped | Meaning |
-|---|---|---|
-| track width | 11 | inches between left and right wheels |
-| wheel | `NEW_275` | 2.75 in omni |
-| rpm | 450 | wheel speed after gearing |
-| horizontal drift | 2 | LemLib's suggestion for all-omni drives |
+## Mechanisms
 
-## Sensors and tracking wheel
+Everything besides the drivetrain goes in the `mechanisms` list.
 
-- `vertical` is the rotation sensor and `imu` the inertial sensor.
-- `verticalOdom` uses a `NEW_325` (3.25 in) wheel with offset `0` inches from the centre.
-  Change both to match your build.
-- There is no horizontal tracking wheel. To add one, create a second
-  `lemlib::TrackingWheel` and pass it as the third item of `sensors`. The Brain's Odom tab
-  only shows the vertical one.
+```cpp
+pros::adi::Pneumatics claw(0, false);   // port letter, starts retracted
+pros::MotorGroup liftMotors({0, 0}, pros::MotorGearset::blue);
+
+const std::vector<robot::Mechanism> mechanisms = {
+    robot::pistonMechanism("claw", claw, pros::E_CONTROLLER_DIGITAL_L1,
+                           pros::E_CONTROLLER_DIGITAL_L2),   // retract, extend
+    robot::motorMechanism("Lift", liftMotors, pros::E_CONTROLLER_DIGITAL_R1,
+                          pros::E_CONTROLLER_DIGITAL_R2),    // forward, reverse
+};
+```
+
+- A motor mechanism takes an optional power after the buttons (default 127).
+- Leave the buttons out for a mechanism that only autonomous uses.
+- Names are used by autonomous steps, so keep them unique. Motor mechanism names also
+  appear on the STATS page; keep them to about 7 characters.
+- Delete the entries you don't have. An empty list is fine.
+- A piston that toggles on one button, or two mechanisms that interlock, need your own
+  code in [`src/controls.cpp`](../src/controls.cpp).
+
+## Buttons already in use
+
+| Input | Used by |
+|---|---|
+| Left stick up/down, right stick left/right | driving |
+| A | runs the selected autonomous (ignored while the PID tuner is on) |
+| arrows, L1, R1, A, B, X, Y | the PID tuner, while it is on ([PID_TUNING.md](PID_TUNING.md)) |
+
+**A also runs the autonomous during a match.** Remove those lines in `src/controls.cpp` if
+you do not want that. While the tuner is on, mechanisms on L1 and R1 still move.
 
 ## PID
 
 | Setting | `lateralPID` (driving) | `angularPID` (turning) |
 |---|---|---|
-| kP | 5 | 7.9 |
-| kI | 0 | 0 |
-| kD | 4 | 35 |
+| kP / kI / kD | 5 / 0 / 4 | 7.9 / 0 / 35 |
 | anti windup | 0 | 0 |
-| small error range | 0 | 0.1 degrees |
-| small error timeout | 0 ms | 1000 ms |
+| small error range / timeout | 0 / 0 ms | 0.1 degrees / 1000 ms |
 | large error range / timeout | 0 / 0 | 0 / 0 |
 | slew | 0 | 0 |
 
 An error range of 0 turns that early exit off in practice, so a move can run until its
 timeout.
 
-Tune on the **PID** page (see [BRAIN_UI.md](BRAIN_UI.md)). **The tuner does not save
-values.** Copy good ones into `src/main.cpp`.
-
 ## Joystick curves
 
 `throttleCurve` (deadband 3, minimum output 20, gain 1.02) and `steerCurve` (5, 10, 1.02)
 affect driver control only.
-
-## Driver controls
-
-| Input | Action |
-|---|---|
-| Left stick up/down | drive |
-| Right stick left/right | turn |
-| L1 / L2 | retract / extend claw |
-| R1 / R2 | lift up / down |
-| A | run the selected autonomous (ignored while the PID tuner is on) |
-
-**A also runs the autonomous during a match.** Remove those lines in `src/controls.cpp` if
-you do not want that.
-
-While the tuner is on, L1 and R1 also change the tuner step, so they still move the claw
-and lift.

@@ -16,6 +16,10 @@ constexpr int panelWidth = pageWidth - panelX - 8;
 constexpr float pi = 3.14159265f;
 constexpr float robotRadius = 15; // covers the drawn robot and its turn ring
 
+// The field is a photograph, so it and everything drawn on it look the same in
+// both themes.
+constexpr const Palette& field = darkPalette;
+
 // ----------------------------------------------------------------- field image
 std::uint32_t fieldPixels[fieldSize * fieldSize];
 bool haveImage = false;
@@ -65,10 +69,10 @@ bool loadFieldImage(const char* path) {
 				}
 				const std::uint32_t samples = last - first;
 				// Settled into the navy background so the path stands out.
-				const std::uint32_t blue = (sum[0] / samples * 5 + (color::background & 0xFF) * 3) / 8;
+				const std::uint32_t blue = (sum[0] / samples * 5 + (field.background & 0xFF) * 3) / 8;
 				const std::uint32_t green =
-					(sum[1] / samples * 5 + ((color::background >> 8) & 0xFF) * 3) / 8;
-				const std::uint32_t red = (sum[2] / samples * 5 + (color::background >> 16) * 3) / 8;
+					(sum[1] / samples * 5 + ((field.background >> 8) & 0xFF) * 3) / 8;
+				const std::uint32_t red = (sum[2] / samples * 5 + (field.background >> 16) * 3) / 8;
 				fieldPixels[y * fieldSize + x] = 0xFF000000 | (red << 16) | (green << 8) | blue;
 			}
 		}
@@ -82,7 +86,7 @@ void drawFallbackField() {
 	for (int y = 0; y < fieldSize; ++y) {
 		for (int x = 0; x < fieldSize; ++x) {
 			const bool seam = x % (fieldSize / 6) == 0 || y % (fieldSize / 6) == 0;
-			fieldPixels[y * fieldSize + x] = 0xFF000000 | (seam ? color::border : color::surface);
+			fieldPixels[y * fieldSize + x] = 0xFF000000 | (seam ? field.border : field.surface);
 		}
 	}
 }
@@ -105,7 +109,7 @@ Badge badges[autons::maxWaypoints];
 int badgeCount = 0;
 bool playing = true;
 bool lockedShown = false;
-Condition condition{"", color::muted};
+Condition condition{"", color.muted};
 int chargePercent = 0;
 std::size_t shownStep = static_cast<std::size_t>(-1);
 int dirtyX = 0;
@@ -123,12 +127,6 @@ lv_obj_t* playLabel = nullptr;
 float pixelX(float x) { return (x + 72.0f) * (fieldSize - 1) / 144.0f; }
 float pixelY(float y) { return (72.0f - y) * (fieldSize - 1) / 144.0f; }
 
-std::uint32_t stepColor(const autons::Step& step) {
-	if (step.type == autons::StepType::Turn) {
-		return color::violet;
-	}
-	return step.forwards ? color::accent : color::reverse;
-}
 
 // ---------------------------------------------------------------------- badges
 // Waypoints that nearly coincide share one badge ("1,3"), then each badge is
@@ -287,18 +285,18 @@ void drawRobot(lv_layer_t* layer, int originX, int originY) {
 	const float second[3][2] = {{corner[0][0], corner[0][1]},
 								{corner[2][0], corner[2][1]},
 								{corner[3][0], corner[3][1]}};
-	drawTriangle(layer, first, color::raised);
-	drawTriangle(layer, second, color::raised);
+	drawTriangle(layer, first, field.raised);
+	drawTriangle(layer, second, field.raised);
 	for (int i = 0; i < 4; ++i) {
 		drawLine(layer, corner[i][0], corner[i][1], corner[(i + 1) % 4][0],
-				 corner[(i + 1) % 4][1], color::text, 2);
+				 corner[(i + 1) % 4][1], field.text, 2);
 	}
 	// Arrow head marks the front of the robot.
 	float arrow[3][2];
 	point(half - 1, 0, arrow[0]);
 	point(-3, -5, arrow[1]);
 	point(-3, 5, arrow[2]);
-	drawTriangle(layer, arrow, color::accent);
+	drawTriangle(layer, arrow, field.accent);
 }
 
 void drawOverlay(lv_event_t* event) {
@@ -326,8 +324,8 @@ void drawOverlay(lv_event_t* event) {
 			const float x1 = ox + pixelX(to.x);
 			const float y1 = oy + pixelY(to.y);
 			const int width = pass == 1 ? 3 : 2;
-			drawLine(layer, x0, y0, x1, y1, color::background, width + 2, opacity);
-			drawLine(layer, x0, y0, x1, y1, stepColor(step), width, opacity);
+			drawLine(layer, x0, y0, x1, y1, field.background, width + 2, opacity);
+			drawLine(layer, x0, y0, x1, y1, field.accent, width, opacity);
 		}
 	}
 
@@ -343,9 +341,9 @@ void drawOverlay(lv_event_t* event) {
 	for (int b = 0; b < badgeCount; ++b) {
 		const Badge& badge = badges[b];
 		drawLine(layer, ox + badge.pointX, oy + badge.pointY, ox + badge.x, oy + badge.y,
-				 color::steel, 1);
-		drawRect(layer, ox + badge.pointX, oy + badge.pointY, 5, 5, color::text,
-				 color::background, LV_RADIUS_CIRCLE);
+				 field.steel, 1);
+		drawRect(layer, ox + badge.pointX, oy + badge.pointY, 5, 5, field.text,
+				 field.background, LV_RADIUS_CIRCLE);
 	}
 	// A ring on the point being driven to.
 	if (step.type == autons::StepType::Move && !preview.finished()) {
@@ -356,7 +354,7 @@ void drawOverlay(lv_event_t* event) {
 		ring.center.y = oy + static_cast<int>(std::lround(pixelY(goal.y)));
 		ring.radius = 7;
 		ring.width = 2;
-		ring.color = hex(stepColor(step));
+		ring.color = hex(field.accent);
 		ring.start_angle = 0;
 		ring.end_angle = 360;
 		lv_draw_arc(layer, &ring);
@@ -364,7 +362,7 @@ void drawOverlay(lv_event_t* event) {
 
 	drawRobot(layer, ox, oy);
 
-	// Violet ring while turning in place.
+	// A ring around the robot while it turns in place.
 	if (step.type == autons::StepType::Turn && !preview.finished()) {
 		const PreviewPose pose = preview.pose();
 		lv_draw_arc_dsc_t arc;
@@ -373,7 +371,7 @@ void drawOverlay(lv_event_t* event) {
 		arc.center.y = oy + static_cast<int>(std::lround(pixelY(pose.y)));
 		arc.radius = 15;
 		arc.width = 2;
-		arc.color = hex(color::violet);
+		arc.color = hex(field.accent);
 		// LVGL measures from +x; robot headings are measured from +y.
 		const float start = preview.stepStart(current).heading;
 		const float low = std::fmin(start, pose.heading);
@@ -417,19 +415,19 @@ void drawOverlay(lv_event_t* event) {
 		}
 		const bool target = !preview.finished() && marks(badge, step);
 		const bool next = !target && upcoming != nullptr && marks(badge, *upcoming);
-		const std::uint32_t outline = target	 ? stepColor(step)
-									  : next	 ? stepColor(*upcoming)
-									  : visited ? color::border
-												: color::muted;
+		const std::uint32_t outline = target	 ? field.accent
+									  : next	 ? field.accent
+									  : visited ? field.border
+												: field.muted;
 		drawRect(layer, ox + badge.x, oy + badge.y, badge.width, 13,
-				 target ? outline : color::background, outline, 3);
+				 target ? outline : field.background, outline, 3);
 
 		lv_draw_label_dsc_t label;
 		lv_draw_label_dsc_init(&label);
 		label.font = type::caption();
-		label.color = hex(target			? color::background
-						  : visited && !next ? color::muted
-											: color::text);
+		label.color = hex(target			? field.background
+						  : visited && !next ? field.muted
+											: field.text);
 		label.align = LV_TEXT_ALIGN_CENTER;
 		label.text = badge.text;
 		label.text_local = 1;
@@ -463,22 +461,25 @@ void showStep() {
 	std::snprintf(text, sizeof(text), "STEP %u / %u", static_cast<unsigned>(index + 1),
 				  static_cast<unsigned>(preview.count()));
 	setText(stepCounter, text);
-	if (step.type == autons::StepType::Turn) {
-		std::snprintf(text, sizeof(text), LV_SYMBOL_REFRESH "  TURN %.0f\xC2\xB0",
+	if (step.type == autons::StepType::Mechanism) {
+		std::snprintf(text, sizeof(text), "%.12s", step.mechanismName);
+		setText(stepAction, text);
+		std::snprintf(text, sizeof(text), "power %d", step.power);
+	} else if (step.type == autons::StepType::Turn) {
+		std::snprintf(text, sizeof(text), "TURN %.0f\xC2\xB0",
 					  static_cast<double>(step.heading));
 		setText(stepAction, text);
 		std::snprintf(text, sizeof(text), "Rotate in place");
 	} else {
-		std::snprintf(text, sizeof(text), "%s  %s %d",
-					  step.forwards ? LV_SYMBOL_UP : LV_SYMBOL_DOWN,
-					  step.forwards ? "DRIVE TO" : "BACK TO", step.waypoint);
+		std::snprintf(text, sizeof(text), "%s %d", step.forwards ? "DRIVE TO" : "BACK TO",
+					  static_cast<int>(step.waypoint));
 		setText(stepAction, text);
 		const autons::Waypoint& target = routine->waypoints[step.waypoint];
 		std::snprintf(text, sizeof(text), "x %.1f   y %.1f   speed %.0f", target.x, target.y,
 					  static_cast<double>(step.maxSpeed));
 	}
 	setText(stepDetail, text);
-	setTextColor(stepAction, stepColor(step));
+	setTextColor(stepAction, color.accent);
 }
 
 // A running autonomous outranks anything wrong with the system.
@@ -487,11 +488,11 @@ void showRunState() {
 	std::uint32_t tint = condition.color;
 	if (lockedShown) {
 		std::snprintf(text, sizeof(text), "Locked");
-		tint = color::amber;
-	} else if (condition.color == color::muted) {
+		tint = color.amber;
+	} else if (condition.color == color.muted) {
 		// The title leaves room for the charge as a bare number only.
 		std::snprintf(text, sizeof(text), "Ready %d%%", chargePercent);
-		tint = color::green;
+		tint = color.green;
 	} else {
 		std::snprintf(text, sizeof(text), "%s", condition.text);
 	}
@@ -517,7 +518,7 @@ void loadRoutine(std::size_t index) {
 	for (std::size_t i = 0; i < autons::routineCount(); ++i) {
 		setHighlighted(routineButtons[i], i == index);
 		setTextColor(lv_obj_get_child(routineButtons[i], 0),
-					 i == index ? color::text : color::muted);
+					 i == index ? color.onSelected : color.muted);
 	}
 	refresh();
 }
@@ -558,10 +559,6 @@ void onNextClicked(lv_event_t*) {
 	refresh();
 }
 
-void createLegend(lv_obj_t* page, int x, std::uint32_t swatch, const char* text) {
-	makeBox(page, x, 224, 8, 8, swatch, 2);
-	makeLabel(page, x + 12, 221, type::caption(), color::muted, text);
-}
 }
 
 void prepareFieldImage(const char* path) {
@@ -573,6 +570,8 @@ void prepareFieldImage(const char* path) {
 
 void createAutonPage(lv_obj_t* page, Backend& source) {
 	backend = &source;
+	// The page is rebuilt when the theme changes.
+	lockedShown = false;
 	std::memset(&fieldImage, 0, sizeof(fieldImage));
 	fieldImage.header.magic = LV_IMAGE_HEADER_MAGIC;
 	fieldImage.header.cf = LV_COLOR_FORMAT_XRGB8888;
@@ -582,21 +581,21 @@ void createAutonPage(lv_obj_t* page, Backend& source) {
 	fieldImage.data_size = sizeof(fieldPixels);
 	fieldImage.data = reinterpret_cast<const std::uint8_t*>(fieldPixels);
 
-	makeBox(page, fieldX - 1, fieldY - 1, fieldSize + 2, fieldSize + 2, color::border, 0);
+	makeBox(page, fieldX - 1, fieldY - 1, fieldSize + 2, fieldSize + 2, color.border, 0);
 	lv_obj_t* image = lv_image_create(page);
 	lv_image_set_src(image, &fieldImage);
 	lv_obj_set_pos(image, fieldX, fieldY);
 	if (!haveImage) {
 		makeLabel(page, fieldX + 6, fieldY + 4, type::caption(),
-								   color::muted, LV_SYMBOL_WARNING " No SD field image");
+								   color.muted, LV_SYMBOL_WARNING " No SD field image");
 	}
 
-	overlay = makeBox(page, fieldX, fieldY, fieldSize, fieldSize, color::background, 0);
+	overlay = makeBox(page, fieldX, fieldY, fieldSize, fieldSize, color.background, 0);
 	lv_obj_set_style_bg_opa(overlay, LV_OPA_TRANSP, 0);
 	lv_obj_add_event_cb(overlay, drawOverlay, LV_EVENT_DRAW_MAIN, nullptr);
 
-	makeLabel(page, panelX, 9, type::number(), color::text, "Autonomous");
-	statusLabel = makeLabel(page, 0, 0, type::body(), color::green, "Ready");
+	makeLabel(page, panelX, 9, type::number(), color.text, "Autonomous");
+	statusLabel = makeLabel(page, 0, 0, type::body(), color.green, "Ready");
 	lv_obj_align(statusLabel, LV_ALIGN_TOP_RIGHT, -8, 11);
 
 	// Two routines get tall buttons; three or four share the same space in a grid.
@@ -612,29 +611,26 @@ void createAutonPage(lv_obj_t* page, Backend& source) {
 	}
 
 	lv_obj_t* card = makeBox(page, panelX, 108, panelWidth, 74);
-	stepCounter = makeLabel(card, 10, 7, type::caption(), color::muted, "");
-	stepAction = makeLabel(card, 10, 24, type::large(), color::text, "");
-	stepDetail = makeLabel(card, 10, 48, type::body(), color::muted, "");
+	stepCounter = makeLabel(card, 10, 7, type::caption(), color.muted, "");
+	stepAction = makeLabel(card, 10, 24, type::large(), color.text, "");
+	stepDetail = makeLabel(card, 10, 48, type::body(), color.muted, "");
 	progressBar = lv_bar_create(card);
 	lv_obj_set_pos(progressBar, 10, 66);
 	lv_obj_set_size(progressBar, panelWidth - 20, 3);
 	lv_bar_set_range(progressBar, 0, 1000);
-	lv_obj_set_style_bg_color(progressBar, hex(color::border), LV_PART_MAIN);
+	lv_obj_set_style_bg_color(progressBar, hex(color.border), LV_PART_MAIN);
 	lv_obj_set_style_bg_opa(progressBar, LV_OPA_COVER, LV_PART_MAIN);
-	lv_obj_set_style_bg_color(progressBar, hex(color::accent), LV_PART_INDICATOR);
+	lv_obj_set_style_bg_color(progressBar, hex(color.accent), LV_PART_INDICATOR);
 
 	constexpr int controlWidth = (panelWidth - 8) / 3;
 	makeButton(page, panelX, 186, controlWidth, 30, LV_SYMBOL_PREV, type::value(),
 			   onRestartClicked, nullptr);
 	lv_obj_t* playButton = makeButton(page, panelX + controlWidth + 4, 186, controlWidth, 30,
-									  LV_SYMBOL_PAUSE, type::value(), onPlayClicked, nullptr);
+									  playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY, type::value(),
+									  onPlayClicked, nullptr);
 	makeButton(page, panelX + 2 * (controlWidth + 4), 186, controlWidth, 30, LV_SYMBOL_NEXT,
 			   type::value(), onNextClicked, nullptr);
 	playLabel = lv_obj_get_child(playButton, 0);
-
-	createLegend(page, panelX + 2, color::accent, "Forward");
-	createLegend(page, panelX + 70, color::reverse, "Reverse");
-	createLegend(page, panelX + 138, color::violet, "Turn");
 
 	const std::size_t selected = backend->selectedRoutine();
 	loadRoutine(selected < autons::routineCount() ? selected : 0);

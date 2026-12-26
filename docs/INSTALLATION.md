@@ -37,4 +37,6 @@ Copy these to the **root** of the card, keeping the names.
 | `sdcard/override.bmp` | field picture on AUTO | square, 24-bit uncompressed BMP, 224 to 1024 px | a drawn tiled field |
 | `sdcard/brainscreen.png` | match screen | PNG up to 1024 x 600 and 2 MB | a "MATCH MODE" text page |
 
-Both are read once at startup. Restart the program after changing the card.
+The Brain also writes `theme.txt` to the card to remember the chosen theme.
+
+Both pictures are read once at startup. Restart the program after changing the card.

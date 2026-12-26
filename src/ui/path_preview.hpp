@@ -33,7 +33,10 @@ public:
 			Segment& segment = segments[i];
 			segment.from = pose;
 			segment.to = pose;
-			if (step.type == autons::StepType::Turn) {
+			if (step.type == autons::StepType::Mechanism) {
+				segment.alignMs = 0;
+				segment.durationMs = 600.0f + step.timeoutMs; // the robot holds still
+			} else if (step.type == autons::StepType::Turn) {
 				segment.to.heading = pose.heading + shortestTurn(pose.heading, step.heading);
 				segment.alignMs = 0;
 				segment.durationMs = 350 + std::fabs(segment.to.heading - pose.heading) * 4.0f;
@@ -95,6 +98,9 @@ public:
 		const Segment& segment = segments[currentStep()];
 		const float local = clamp(timeMs - segment.startMs, 0, segment.durationMs);
 		PreviewPose result = segment.from;
+		if (routine->steps[currentStep()].type == autons::StepType::Mechanism) {
+			return result;
+		}
 		if (routine->steps[currentStep()].type == autons::StepType::Turn) {
 			const float t = ease(local / segment.durationMs);
 			result.heading += (segment.to.heading - segment.from.heading) * t;

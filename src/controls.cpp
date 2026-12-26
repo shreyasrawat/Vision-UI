@@ -1,27 +1,44 @@
-// What the robot does during driver control and autonomous. Ports and
-// measurements are in src/main.cpp.
+// What the robot does during driver control and autonomous. Ports, mechanisms
+// and their buttons are in src/main.cpp.
 
 #include "main.h"
 #include "devices.hpp"
 #include "robot.hpp"
 
-// Driver control. L1/L2 work the claw, R1/R2 the lift, left stick drives and
-// right stick turns.
+namespace {
+bool held(pros::controller_digital_e_t button) {
+	return button != robot::noButton && controller.get_digital(button);
+}
+
+void driveMechanisms() {
+	for (const robot::Mechanism& mechanism : robotMechanisms) {
+		// Without buttons, leave it as autonomous left it.
+		if (mechanism.first == robot::noButton && mechanism.second == robot::noButton) {
+			continue;
+		}
+		if (mechanism.piston != nullptr) {
+			if (held(mechanism.first)) {
+				mechanism.piston->retract();
+			} else if (held(mechanism.second)) {
+				mechanism.piston->extend();
+			}
+		} else if (held(mechanism.first)) {
+			mechanism.motors->move(mechanism.power);
+		} else if (held(mechanism.second)) {
+			mechanism.motors->move(-mechanism.power);
+		} else {
+			mechanism.motors->move(0);
+		}
+	}
+}
+}
+
+// Driver control. Left stick drives, right stick turns, and each mechanism
+// follows the buttons given to it in src/main.cpp.
 void opcontrol() {
 	robot::beginDriverControl();
 	while (true) {
-		if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_L1)) {
-			claw.retract();
-		} else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_L2)) {
-			claw.extend();
-		}
-		if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R1)) {
-			liftMotors.move(127);
-		} else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) {
-			liftMotors.move(-127);
-		} else {
-			liftMotors.move(0);
-		}
+		driveMechanisms();
 
 		// A PID test started from the controller takes over the drivetrain.
 		const bool tunerOwnsDrive = robot::updateTuner();

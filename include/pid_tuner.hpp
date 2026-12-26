@@ -27,7 +27,11 @@ struct Input {
 	bool l1 = false, r1 = false, a = false, b = false, x = false, y = false;
 	int largestJoystick = 0; // absolute value of the most deflected axis used for driving
 	bool fieldControl = false;
-	bool sensorsOk = true;
+	// Null when every configured sensor is ready, else what is wrong.
+	const char* sensorProblem = nullptr;
+	// True when a test has to rely on the drive motors for that measurement.
+	bool driveApproximate = false;
+	bool turnApproximate = false;
 	bool inMotion = false;
 	// Odometry pose.
 	float poseX = 0, poseY = 0, heading = 0;
@@ -79,5 +83,6 @@ private:
 	bool motionEnded = false;
 	float startX = 0, startY = 0, startHeading = 0, sign = 1;
 	const char* controllerAlert = "";
+	bool approximate = false; // the running test relies on drive motors
 };
 }

@@ -101,7 +101,8 @@ void Tuner::finishTest() {
 	run.complete = true;
 	direction[loop] = -direction[loop];
 	state.state = ui::TunerState::Ready;
-	say("Test complete. Next one runs in reverse.");
+	say(approximate ? "Approx. result. Next one runs in reverse."
+					: "Test complete. Next one runs in reverse.");
 }
 
 Command Tuner::update(const Input& input) {
@@ -136,7 +137,7 @@ Command Tuner::update(const Input& input) {
 			cancelTest("Test cancelled");
 			return command;
 		}
-		if (!input.sensorsOk) {
+		if (input.sensorProblem != nullptr) {
 			command.action = Action::CancelTest;
 			cancelTest("Sensor lost: test stopped");
 			return command;
@@ -215,9 +216,9 @@ Command Tuner::update(const Input& input) {
 		say("Restored the gains from the code");
 	}
 	if (pressed(&Buttons::a)) {
-		if (!input.sensorsOk) {
+		if (input.sensorProblem != nullptr) {
 			controllerAlert = "SENSOR!";
-			say("Check IMU and rotation sensors");
+			say(input.sensorProblem);
 		} else if (input.inMotion) {
 			say("Robot is still moving");
 		} else if (input.largestJoystick > joystickCancel) {
@@ -245,7 +246,10 @@ Command Tuner::update(const Input& input) {
 			command.gainsChanged = true;
 			command.loop = state.loop;
 			command.amount = run.target * sign;
-			say("Testing... B or a joystick stops it");
+			approximate = state.loop == ui::Loop::Drive ? input.driveApproximate
+														: input.turnApproximate;
+			say(approximate ? "Approx. test: B or a joystick stops it"
+							: "Testing... B or a joystick stops it");
 		}
 	}
 	return command;

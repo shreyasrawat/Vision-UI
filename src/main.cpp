@@ -7,38 +7,60 @@
 #include "robot.hpp"
 #include "lemlib/api.hpp"
 
+#include <vector>
+
 // ============================================================================
-// STEP 1: tell the code where your devices are plugged in.
+// STEP 1: say what your robot has, and where it is plugged in.
 //
 // Every port below is a placeholder (0), so nothing will work until you fill in
 // your own. Smart ports are numbers 1-21. Put a minus sign in front of a motor
 // port (for example -N) if that motor spins the wrong way. The three-wire port
 // for pneumatics is a letter, 'A' to 'H'.
+//
+// See docs/CONFIGURATION.md, and docs/HARDWARE_COMPATIBILITY.md for examples.
 // ============================================================================
-constexpr std::int8_t LEFT_FRONT = 0;   // left side of the drivetrain
-constexpr std::int8_t LEFT_MIDDLE = 0;
-constexpr std::int8_t LEFT_BACK = 0;
-constexpr std::int8_t RIGHT_FRONT = 0;  // right side of the drivetrain
-constexpr std::int8_t RIGHT_MIDDLE = 0;
-constexpr std::int8_t RIGHT_BACK = 0;
-constexpr std::int8_t LIFT_A = 0;       // lift motors
-constexpr std::int8_t LIFT_B = 0;
-constexpr std::uint8_t ODOM_ROTATION = 0; // rotation sensor on the tracking wheel
-constexpr std::uint8_t IMU_PORT = 0;      // inertial sensor
-constexpr char CLAW_PISTON = 0;           // three-wire port letter
+constexpr const char* ROBOT_NAME = "My Robot"; // printed to the PROS terminal
 
-pros::adi::Pneumatics claw(CLAW_PISTON, false); // false = starts retracted
+// Set to false for sensors you don't have. "Vertical" wheels roll forwards and
+// backwards, "horizontal" wheels roll sideways.
+constexpr bool HAS_IMU = true;
+constexpr bool HAS_VERTICAL_WHEEL = true;
+constexpr bool HAS_SECOND_VERTICAL_WHEEL = false;
+constexpr bool HAS_HORIZONTAL_WHEEL = false;
+constexpr bool HAS_SECOND_HORIZONTAL_WHEEL = false;
 
-// The gearset is the cartridge colour in your motors: blue = 600 rpm.
-pros::MotorGroup leftMotors({LEFT_FRONT, LEFT_MIDDLE, LEFT_BACK}, pros::MotorGearset::blue);
-pros::MotorGroup rightMotors({RIGHT_FRONT, RIGHT_MIDDLE, RIGHT_BACK}, pros::MotorGearset::blue);
-pros::MotorGroup liftMotors({LIFT_A, LIFT_B}, pros::MotorGearset::blue);
+// Drive motors. Add or remove ports to match your robot (up to 8 per side).
+// The gearset is the cartridge colour: red = 100, green = 200, blue = 600 rpm.
+constexpr pros::MotorGearset DRIVE_CARTRIDGE = pros::MotorGearset::blue;
+pros::MotorGroup leftMotors({0, 0, 0}, DRIVE_CARTRIDGE);  // front, middle, back
+pros::MotorGroup rightMotors({0, 0, 0}, DRIVE_CARTRIDGE); // front, middle, back
 
-pros::Rotation vertical(ODOM_ROTATION);
+// Rotation sensors on the tracking wheels.
+pros::Rotation vertical(0);
+pros::Rotation vertical2(0);
+pros::Rotation horizontal(0);
+pros::Rotation horizontal2(0);
 
-pros::Imu imu(IMU_PORT);
+pros::Imu imu(0);
 
 pros::Controller controller(pros::E_CONTROLLER_MASTER);
+
+// ============================================================================
+// Mechanisms: everything besides the drivetrain. Declare the device, then list
+// it in `mechanisms` with a name and its buttons. Delete what you don't have.
+// ============================================================================
+pros::adi::Pneumatics claw(0, false); // three-wire port letter; starts retracted
+pros::MotorGroup liftMotors({0, 0}, pros::MotorGearset::blue);
+
+const std::vector<robot::Mechanism> mechanisms = {
+	// L1 retracts the claw, L2 extends it.
+	robot::pistonMechanism("claw", claw, pros::E_CONTROLLER_DIGITAL_L1,
+						   pros::E_CONTROLLER_DIGITAL_L2),
+	// R1 raises the lift, R2 lowers it.
+	robot::motorMechanism("Lift", liftMotors, pros::E_CONTROLLER_DIGITAL_R1,
+						  pros::E_CONTROLLER_DIGITAL_R2),
+};
+const std::span<const robot::Mechanism> robotMechanisms{mechanisms};
 
 // ============================================================================
 // STEP 2: describe your robot. These numbers decide how far "24 inches" really
@@ -96,16 +118,21 @@ lemlib::ExpoDriveCurve steerCurve(
 );
 
 // Odometry: how the robot knows where it is. The arguments are the sensor, the
-// tracking wheel size, and its offset in inches left/right of the robot's centre.
-// Autos are only as accurate as this and the IMU.
+// tracking wheel size, and its offset in inches from the robot's centre (left or
+// right for vertical wheels, forward or back for horizontal ones).
+// Autos are only as accurate as these and the IMU. Without a vertical wheel,
+// LemLib measures distance with the drive motors, which is less accurate.
 lemlib::TrackingWheel verticalOdom(&vertical, lemlib::Omniwheel::NEW_325, 0);
+lemlib::TrackingWheel verticalOdom2(&vertical2, lemlib::Omniwheel::NEW_325, 0);
+lemlib::TrackingWheel horizontalOdom(&horizontal, lemlib::Omniwheel::NEW_325, 0);
+lemlib::TrackingWheel horizontalOdom2(&horizontal2, lemlib::Omniwheel::NEW_325, 0);
 
 lemlib::OdomSensors sensors(
-	&verticalOdom,
-	nullptr,
-	nullptr,
-	nullptr,
-	&imu
+	HAS_VERTICAL_WHEEL ? &verticalOdom : nullptr,
+	HAS_SECOND_VERTICAL_WHEEL ? &verticalOdom2 : nullptr,
+	HAS_HORIZONTAL_WHEEL ? &horizontalOdom : nullptr,
+	HAS_SECOND_HORIZONTAL_WHEEL ? &horizontalOdom2 : nullptr,
+	HAS_IMU ? &imu : nullptr
 );
 
 lemlib::Chassis chassis(
@@ -119,8 +146,21 @@ lemlib::Chassis chassis(
 
 // Runs once when the program starts.
 void initialize() {
+	std::printf("Vision UI: %s\n", ROBOT_NAME);
 	// The screen starts first so it is visible while the IMU calibrates.
-	robot::startInterface({chassis, leftMotors, rightMotors, imu, vertical,
-						   controller, lateralPID, angularPID, &liftMotors});
+	robot::startInterface({
+		.chassis = chassis,
+		.leftMotors = leftMotors,
+		.rightMotors = rightMotors,
+		.controller = controller,
+		.drivePid = lateralPID,
+		.turnPid = angularPID,
+		.imu = HAS_IMU ? &imu : nullptr,
+		.vertical = HAS_VERTICAL_WHEEL ? &vertical : nullptr,
+		.vertical2 = HAS_SECOND_VERTICAL_WHEEL ? &vertical2 : nullptr,
+		.horizontal = HAS_HORIZONTAL_WHEEL ? &horizontal : nullptr,
+		.horizontal2 = HAS_SECOND_HORIZONTAL_WHEEL ? &horizontal2 : nullptr,
+		.mechanisms = mechanisms,
+	});
 	chassis.calibrate(); // keep the robot still while this runs
 }

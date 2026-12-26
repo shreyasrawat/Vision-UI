@@ -8,8 +8,13 @@
 
 namespace ui {
 
-constexpr int motorsPerSide = 3;
-constexpr int maxLiftMotors = 6;
+// Motor cards shown at once per drive side; more motors go on further pages.
+constexpr int motorsPerPage = 3;
+constexpr int maxMotorsPerSide = 8;
+// Motors of all mechanisms together.
+constexpr int maxMechanismMotors = 12;
+// Tracking wheels, in this order: vertical, second vertical, horizontal, second.
+constexpr int maxPods = 4;
 constexpr float lowBatteryPercent = 30;
 
 struct MotorStatus {
@@ -27,15 +32,24 @@ struct SensorStatus {
 };
 
 struct SystemStatus {
-	MotorStatus left[motorsPerSide];
-	MotorStatus right[motorsPerSide];
-	MotorStatus lift[maxLiftMotors];
-	int liftCount = 0; // 0: no lift configured
+	MotorStatus left[maxMotorsPerSide];
+	MotorStatus right[maxMotorsPerSide];
+	int leftCount = 0;
+	int rightCount = 0;
+	// Motorized mechanisms. Each motor keeps its mechanism's name and its number
+	// within that mechanism.
+	MotorStatus mechanism[maxMechanismMotors];
+	const char* mechanismName[maxMechanismMotors] = {};
+	int mechanismNumber[maxMechanismMotors] = {};
+	int mechanismMotorCount = 0;
+	const char* mechanismTab = "Lift"; // tab title
 	float batteryPercent = 0;
 	float batteryVolts = 0;
 	float batteryTempC = 0;
+	bool hasImu = false;
 	SensorStatus imu;
-	SensorStatus verticalRotation;
+	bool hasPod[maxPods] = {};
+	SensorStatus pods[maxPods];
 	bool imuCalibrating = false;
 	bool controllerConnected = false;
 	int controllerBatteryPercent = -1; // -1: unknown

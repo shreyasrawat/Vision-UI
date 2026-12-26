@@ -16,8 +16,11 @@
 | "No SD field image" | card inserted, `override.bmp` at the root, format in [INSTALLATION.md](INSTALLATION.md) |
 | "No SD match image" | `brainscreen.png` at the root, within the size limits |
 | Motor card says "Unplugged" | port number and cable; all ports ship as `0` |
+| "No IMU" but the robot has none | set `HAS_IMU` to `false` |
+| A motor is missing from STATS | it must be in `leftMotors`, `rightMotors` or a motor mechanism; tabs marked `1/2` have more pages |
 | PID tuner will not start | unplug field control |
-| "Check IMU and rotation sensors" | both sensors plugged in, IMU finished calibrating |
+| Controller shows `SENSOR!` | the Brain message names the sensor; unplugged, or `HAS_...` set for one you don't have |
+| Test says "Approx." | expected without that sensor, see [PID_TUNING.md](PID_TUNING.md) |
 
 ## Driving and autonomous
 

@@ -65,13 +65,37 @@ Open **AUTO** and tap the routine. The animation draws straight lines between ta
 is not a physics simulation. Test on the field at low speed. Without a competition switch,
 press **A** in driver control.
 
-## Adding a new kind of step
+## Mechanism steps
 
-Routines only drive and turn. To move the claw or lift during autonomous:
+```cpp
+constexpr Step mySteps[] = {
+    move(1, 1500, 80),
+    mechanism("Lift", 127, 500),  // run the lift, wait 500 ms
+    mechanism("Lift", 0),         // stop it
+    mechanism("claw", 1),         // extend the claw
+    turn(90, 1000),
+};
+```
+
+`mechanism(name, power, pauseMs)` waits for the move before it to finish. Motors take -127
+to 127; pistons extend for any positive number and retract for 0. The name must match one
+in `src/main.cpp`; an unknown name is skipped with a message in the PROS terminal.
+
+A motor keeps running until another step stops it, so stop it before the routine ends.
+
+## How it fits together
+
+`autons.cpp` holds data (waypoints and steps) and `runSelected`, which turns each step into
+a LemLib call. The preview in `src/ui/path_preview.hpp` reads the same data. The Brain menu
+selects a routine by its position in `routines[]`.
+
+The coordinate convention (centre origin, clockwise headings) is LemLib's and the preview
+assumes it. To mirror a route for the other side, write a second set of waypoints.
+
+## Adding another kind of step
 
 1. Add a value to `StepType` in `include/autons.hpp`, plus any fields it needs in `Step`.
-2. Add a builder function next to `move()` and `turn()` in `src/autons.cpp`.
-3. Handle it in `runSelected` in `src/autons.cpp`. It needs access to the device, for
-   example by including `devices.hpp`.
-4. Teach the preview about it in `src/ui/path_preview.hpp` and `src/ui/page_auton.cpp`.
-   Both treat any step that is not a turn as a move.
+2. Add a builder function next to `move()` in `src/autons.cpp` and handle it in
+   `runSelected`.
+3. Handle it in `src/ui/path_preview.hpp` and `src/ui/page_auton.cpp`. Both treat a step
+   that is not a turn or a mechanism as a move.

@@ -9,11 +9,22 @@ The screen is 480 x 240: a 436 px page area and a 44 px navigation rail.
 - **Match picture:** replace `brainscreen.png` (PNG up to 1024 x 600, 2 MB). It is scaled
   to fit, on black, with the outer 1 px of the source trimmed.
 
+## Themes
+
+The **Theme** button at the bottom of the rail switches between Dark (the default) and
+Light. The choice is saved as `theme.txt` on the SD card; without a card it starts Dark.
+
+All colours are in `src/ui/theme.hpp`. Use `color.<name>` in screen code. The field picture
+and the path drawn on it always use `darkPalette`, and the match screen stays black.
+
+Switching deletes and recreates the widgets, so a page's create function must be safe to
+run again.
+
 ## In code
 
 | To change | Edit |
 |---|---|
-| colours | `namespace color` in `src/ui/common.hpp` |
+| colours | `darkPalette` and `lightPalette` in `src/ui/theme.hpp` |
 | fonts | `namespace type` in `src/ui/common.hpp` |
 | corner radius, press fade time | `cardRadius`, `transitionMs` in `src/ui/common.hpp` |
 | navigation icons and names | `navEntries` in `src/ui/ui.cpp` |
@@ -37,4 +48,5 @@ Green, amber and red are used only to report status.
   PROS build.
 - UI code reads the robot only through `ui::Backend` (`include/ui/model.hpp`). Add a method
   there and implement it in `src/robot.cpp`.
+- The STATS page shows only what `ui::SystemStatus` says exists.
 - Use `setText` and `setTextColor` so the screen redraws only when something changes.

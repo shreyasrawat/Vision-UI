@@ -1,6 +1,7 @@
 #include "autons.hpp"
 
 #include "lemlib/chassis/chassis.hpp"
+#include "pros/rtos.hpp"
 
 // ============================================================================
 // THIS IS THE FILE WHERE YOU WRITE AUTOS. See docs/AUTONOMOUS.md for a full tutorial.
@@ -9,7 +10,7 @@
 //   Waypoints: places on the field, {x, y} in inches. (0, 0) is the middle of
 //              the field, +x is right and +y is up on the Brain's field picture.
 //              Waypoint 0 is where the robot starts.
-//   Steps:     what to do, in order. Each is a move() or a turn().
+//   Steps:     what to do, in order. Each is a move(), turn() or mechanism().
 // Then add one line to routines[] so it shows up on the Brain.
 //
 // Headings are in degrees: 0 faces +y, 90 faces +x (clockwise).
@@ -30,6 +31,14 @@ constexpr Step move(std::size_t waypoint, int timeoutMs, int maxSpeed, bool forw
 // not "turn by this much".
 constexpr Step turn(float heading, int timeoutMs) {
 	return {StepType::Turn, 0, heading, timeoutMs, 127, true};
+}
+
+// Run a mechanism listed in src/main.cpp, after the move before it has finished.
+//   name:    the mechanism's name
+//   power:   motor: -127 to 127, 0 stops it. piston: 1 extends, 0 retracts
+//   pauseMs: how long to wait before the next step
+[[maybe_unused]] constexpr Step mechanism(const char* name, int power, int pauseMs = 0) {
+	return {StepType::Mechanism, 0, 0, pauseMs, 0, true, name, power};
 }
 
 // Example 1: back up 4 inches, then face +x.
@@ -84,14 +93,19 @@ const Routine& getRoutine(std::size_t index) {
 
 // Runs a routine on the real robot. You only need to change this if you add a
 // new kind of step (for example, one that moves the lift).
-void runSelected(lemlib::Chassis& chassis, std::size_t selected) {
+void runSelected(lemlib::Chassis& chassis, std::size_t selected, MechanismAction act) {
 	const Routine& routine = getRoutine(selected);
 	const Waypoint& start = routine.waypoints[0];
 	// Tell odometry where the robot is starting, so place it there on the field.
 	chassis.setPose(start.x, start.y, routine.startHeading);
 	for (std::size_t i = 0; i < routine.stepCount; ++i) {
 		const Step& step = routine.steps[i];
-		if (step.type == StepType::Turn) {
+		if (step.type == StepType::Mechanism) {
+			// Motions run in the background, so wait for the last one first.
+			chassis.waitUntilDone();
+			act(step.mechanismName, step.power);
+			pros::delay(step.timeoutMs);
+		} else if (step.type == StepType::Turn) {
 			chassis.turnToHeading(step.heading, step.timeoutMs);
 		} else {
 			const Waypoint& target = routine.waypoints[step.waypoint];

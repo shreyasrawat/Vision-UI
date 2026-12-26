@@ -1,6 +1,7 @@
 # Brain screen and PID tuner
 
-Swipe up or down on the Brain, or tap the rail on the right.
+Swipe up or down on the Brain, or tap the rail on the right. **Theme**, at the bottom of the
+rail, switches between Dark and Light.
 
 ## Match mode
 During **driver control** with field control (or a competition switch) connected, the Brain
@@ -14,7 +15,7 @@ control. Practice runs without field control keep the full interface.
 
 ## AUTO: autonomous selector
 - Tap a routine to select it. The selection is locked while autonomous runs.
-- The preview shows the planned targets: blue = forward, pale grey = reverse, violet = turn.
+- The preview shows the planned targets in one colour; a ring circles the robot while it turns.
   It is an illustration, not a physics simulation.
 - Buttons: restart, play/pause, next step (useful when explaining a route to another team).
 - Field picture: copy `sdcard/override.bmp` to the root of the SD card.
@@ -31,42 +32,22 @@ Tap a tab along the top. Every reading uses the same card.
 | Tab | Shows |
 |---|---|
 | Drive | temperature, current and speed of each drive motor |
-| Lift | the same for lift motors, once configured (below) |
-| Odom | X, Y, heading, both tracking-wheel rotation sensors |
+| Lift | the same for motor mechanisms |
+| Odom | X, Y, heading, and each configured tracking wheel sensor |
 | IMU | status, heading, total rotation, pitch, roll |
 | Battery | robot charge, temperature, voltage; controller link and charge |
 
+- Only configured devices are shown. A tab marked `1/2` has another page: tap it again.
 - Temperatures: green below 45 °C, amber from 45 °C, red from 55 °C (motors start
   limiting themselves). Unplugged devices are red.
 - A dot on a tab shows which one needs attention. The dot on the rail repeats it
   on every page.
-- **Lift motors:** declare a motor group in `src/main.cpp`
-  (up to 6 motors) and pass its address as the last item given to
-  `robot::startInterface`, after `angularPID`:
-  `pros::MotorGroup liftMotors({LIFT_A, LIFT_B});` and `..., angularPID, &liftMotors});`
 
 ## PID: graphs and tuning
-Tap **Start tuner** on the Brain. It is unavailable while field control is connected.
-
-| Controller | Action |
-|---|---|
-| Up / Down | choose kP, kI or kD |
-| Left / Right | decrease / increase (hold to repeat) |
-| L1 / R1 | smaller / larger step (0.001 to 10) |
-| X | switch between DRIVE and TURN |
-| Y | restore the values written in the code |
-| A | run a test (while the tuner is on, A never starts the autonomous) |
-| B, or move a joystick | stop the test |
-
-- A DRIVE test moves **24 in**; a TURN test rotates **90°**. After each completed test
-  the next one goes the opposite way, so leave clear space in front of the robot for the first drive test.
-- The graph shows the response, the target and the previous run, with overshoot,
-  settle time (within 1 in or 2°) and final error. The shaded strip is the settle band, the dashed vertical line is when
-  the latest run settled, and each metric shows how it changed from the previous run.
-- **Tuned values are not saved.** They apply until the program restarts (including to
-  autonomous runs in that session). Copy good values into `lateralPID` / `angularPID`
-  in `src/main.cpp`.
+Tap **Start tuner** on the Brain, then press **A** on the controller. Controls, sensor
+needs and results are in [PID_TUNING.md](PID_TUNING.md).
 
 ## More
+- Configuring mechanisms and sensors: [CONFIGURATION.md](CONFIGURATION.md)
 - Writing routines: [AUTONOMOUS.md](AUTONOMOUS.md)
 - Code layout: [ARCHITECTURE.md](ARCHITECTURE.md)

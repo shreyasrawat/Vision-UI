@@ -4,22 +4,55 @@
 
 #include "lemlib/api.hpp"
 #include "main.h"
+#include "pros/adi.hpp"
+
+#include <span>
 
 namespace robot {
 
+// A mechanism that is not driven by a button, only by autonomous routines.
+constexpr pros::controller_digital_e_t noButton = static_cast<pros::controller_digital_e_t>(0);
+
+// Anything besides the drivetrain: a motor group or a piston. Build these with
+// motorMechanism() and pistonMechanism() in src/main.cpp.
+struct Mechanism {
+	const char* name; // used by autonomous steps and the STATS page
+	pros::MotorGroup* motors;
+	pros::adi::Pneumatics* piston;
+	pros::controller_digital_e_t first;  // motor: forward. piston: retract
+	pros::controller_digital_e_t second; // motor: reverse. piston: extend
+	int power; // motor power from a button, 1 to 127
+};
+
+inline Mechanism motorMechanism(const char* name, pros::MotorGroup& motors,
+								pros::controller_digital_e_t forward = noButton,
+								pros::controller_digital_e_t reverse = noButton,
+								int power = 127) {
+	return {name, &motors, nullptr, forward, reverse, power};
+}
+
+inline Mechanism pistonMechanism(const char* name, pros::adi::Pneumatics& piston,
+								 pros::controller_digital_e_t retract = noButton,
+								 pros::controller_digital_e_t extend = noButton) {
+	return {name, nullptr, &piston, retract, extend, 0};
+}
+
 // Everything the Brain screen needs from your robot. It is filled in by
-// initialize() in src/main.cpp.
+// initialize() in src/main.cpp. Leave a sensor as nullptr if you don't have it.
 struct Hardware {
 	lemlib::Chassis& chassis;
 	pros::MotorGroup& leftMotors;
 	pros::MotorGroup& rightMotors;
-	pros::Imu& imu;
-	pros::Rotation& vertical;
 	pros::Controller& controller;
 	const lemlib::ControllerSettings& drivePid;
 	const lemlib::ControllerSettings& turnPid;
-	// Optional: up to 6 motors shown on the LIFT diagnostics tab.
-	pros::MotorGroup* liftMotors = nullptr;
+	pros::Imu* imu = nullptr;
+	// Tracking wheel rotation sensors.
+	pros::Rotation* vertical = nullptr;
+	pros::Rotation* vertical2 = nullptr;
+	pros::Rotation* horizontal = nullptr;
+	pros::Rotation* horizontal2 = nullptr;
+	std::span<const Mechanism> mechanisms = {};
 };
 
 // Shows the Brain interface. Call once from initialize().

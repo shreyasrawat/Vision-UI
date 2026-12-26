@@ -15,6 +15,7 @@ namespace robot {
 namespace {
 constexpr char fieldImagePath[] = "/usd/override.bmp";
 constexpr char matchImagePath[] = "/usd/brainscreen.png";
+constexpr char themePath[] = "/usd/theme.txt";
 // The V5 controller drops screen messages sent faster than this over radio.
 constexpr std::uint32_t controllerWritePeriodMs = 110;
 
@@ -37,31 +38,76 @@ bool fieldControl() {
 	return pros::competition::is_connected();
 }
 
-bool sensorsReady() {
-	return hardware->imu.is_installed() && !hardware->imu.is_calibrating() &&
-		   hardware->vertical.is_installed();
+// The tracking wheel sensors in the order of ui::SystemStatus::pods.
+pros::Rotation* pod(int index) {
+	pros::Rotation* const pods[ui::maxPods] = {hardware->vertical, hardware->vertical2,
+											   hardware->horizontal, hardware->horizontal2};
+	return pods[index];
 }
 
-// Returns how many motors of the group fit in `out`.
-template <int N>
-int readMotors(pros::MotorGroup& group, ui::MotorStatus (&out)[N]) {
-	const auto ports = group.get_port_all();
-	for (int i = 0; i < N; ++i) {
-		ui::MotorStatus status;
-		if (i < static_cast<int>(ports.size())) {
-			const std::int8_t port = ports[i];
-			status.port = std::abs(port);
-			const double temperature = pros::c::motor_get_temperature(port);
-			status.connected = std::isfinite(temperature) && temperature < 1000;
-			if (status.connected) {
-				status.temperatureC = static_cast<float>(temperature);
-				status.currentA = pros::c::motor_get_current_draw(port) / 1000.0f;
-				status.rpm = static_cast<float>(pros::c::motor_get_actual_velocity(port));
-			}
+// What stops a PID test, or nullptr. Only sensors the robot is configured with
+// count: LemLib uses the drive motors for anything that is missing.
+const char* sensorProblem() {
+	if (hardware->imu != nullptr) {
+		if (!hardware->imu->is_installed()) {
+			return "Check the IMU: not detected";
 		}
-		out[i] = status;
+		if (hardware->imu->is_calibrating()) {
+			return "IMU is still calibrating";
+		}
 	}
-	return std::min(N, static_cast<int>(ports.size()));
+	for (int i = 0; i < ui::maxPods; ++i) {
+		if (pod(i) != nullptr && !pod(i)->is_installed()) {
+			return i < 2 ? "Check the vertical tracking sensor"
+						 : "Check the horizontal tracking sensor";
+		}
+	}
+	return nullptr;
+}
+
+ui::MotorStatus readMotor(std::int8_t port) {
+	ui::MotorStatus status;
+	status.port = std::abs(port);
+	const double temperature = pros::c::motor_get_temperature(port);
+	status.connected = std::isfinite(temperature) && temperature < 1000;
+	if (status.connected) {
+		status.temperatureC = static_cast<float>(temperature);
+		status.currentA = pros::c::motor_get_current_draw(port) / 1000.0f;
+		status.rpm = static_cast<float>(pros::c::motor_get_actual_velocity(port));
+	}
+	return status;
+}
+
+// Returns how many motors of the group were read into `out`.
+int readMotors(pros::MotorGroup& group, ui::MotorStatus (&out)[ui::maxMotorsPerSide]) {
+	const auto ports = group.get_port_all();
+	const int count = std::min(ui::maxMotorsPerSide, static_cast<int>(ports.size()));
+	for (int i = 0; i < count; ++i) {
+		out[i] = readMotor(ports[i]);
+	}
+	return count;
+}
+
+void readMechanisms(ui::SystemStatus& out) {
+	int count = 0;
+	int groups = 0;
+	const char* first = nullptr;
+	for (const Mechanism& mechanism : hardware->mechanisms) {
+		if (mechanism.motors == nullptr) {
+			continue;
+		}
+		first = first == nullptr ? mechanism.name : first;
+		++groups;
+		const auto ports = mechanism.motors->get_port_all();
+		for (int i = 0; i < static_cast<int>(ports.size()) && count < ui::maxMechanismMotors; ++i) {
+			out.mechanism[count] = readMotor(ports[i]);
+			out.mechanismName[count] = mechanism.name;
+			out.mechanismNumber[count] = i + 1;
+			++count;
+		}
+	}
+	out.mechanismMotorCount = count;
+	out.mechanismTab = groups == 0 ? "Lift" : groups == 1 ? first : "Motors";
 }
 
 void readPod(pros::Rotation& sensor, ui::SensorStatus& out) {
@@ -74,21 +120,31 @@ void readPod(pros::Rotation& sensor, ui::SensorStatus& out) {
 class RobotBackend : public ui::Backend {
 public:
 	void readStatus(ui::SystemStatus& out) override {
-		readMotors(hardware->leftMotors, out.left);
-		readMotors(hardware->rightMotors, out.right);
+		out.leftCount = readMotors(hardware->leftMotors, out.left);
+		out.rightCount = readMotors(hardware->rightMotors, out.right);
 		out.batteryPercent = static_cast<float>(pros::battery::get_capacity());
 		out.batteryVolts = pros::battery::get_voltage() / 1000.0f;
 		out.batteryTempC = static_cast<float>(pros::battery::get_temperature());
-		out.liftCount = hardware->liftMotors == nullptr
-			? 0 : readMotors(*hardware->liftMotors, out.lift);
-		out.imu = {hardware->imu.get_port(), hardware->imu.is_installed()};
-		readPod(hardware->vertical, out.verticalRotation);
-		out.imuCalibrating = out.imu.connected && hardware->imu.is_calibrating();
-		if (out.imu.connected && !out.imuCalibrating) {
-			out.imuHeading = static_cast<float>(hardware->imu.get_heading());
-			out.imuRotation = static_cast<float>(hardware->imu.get_rotation());
-			out.imuPitch = static_cast<float>(hardware->imu.get_pitch());
-			out.imuRoll = static_cast<float>(hardware->imu.get_roll());
+		readMechanisms(out);
+		out.hasImu = hardware->imu != nullptr;
+		out.imu = {};
+		out.imuCalibrating = false;
+		if (out.hasImu) {
+			pros::Imu& imu = *hardware->imu;
+			out.imu = {imu.get_port(), imu.is_installed()};
+			out.imuCalibrating = out.imu.connected && imu.is_calibrating();
+			if (out.imu.connected && !out.imuCalibrating) {
+				out.imuHeading = static_cast<float>(imu.get_heading());
+				out.imuRotation = static_cast<float>(imu.get_rotation());
+				out.imuPitch = static_cast<float>(imu.get_pitch());
+				out.imuRoll = static_cast<float>(imu.get_roll());
+			}
+		}
+		for (int i = 0; i < ui::maxPods; ++i) {
+			out.hasPod[i] = pod(i) != nullptr;
+			if (out.hasPod[i]) {
+				readPod(*pod(i), out.pods[i]);
+			}
 		}
 		out.controllerConnected = hardware->controller.is_connected() == 1;
 		const int controllerCharge = hardware->controller.get_battery_capacity();
@@ -149,6 +205,23 @@ void rebuild(lemlib::PID& pid, const ui::Gains& gains, float windupRange) {
 	std::construct_at(&pid, gains.kP, gains.kI, gains.kD, windupRange, true);
 }
 
+void runMechanism(const char* name, int power) {
+	for (const Mechanism& mechanism : hardware->mechanisms) {
+		if (std::strcmp(mechanism.name, name) != 0) {
+			continue;
+		}
+		if (mechanism.motors != nullptr) {
+			mechanism.motors->move(power);
+		} else if (power > 0) {
+			mechanism.piston->extend();
+		} else {
+			mechanism.piston->retract();
+		}
+		return;
+	}
+	std::printf("Vision UI: no mechanism called '%s', step skipped\n", name);
+}
+
 void startTest(const tuner::Command& command, const lemlib::Pose& pose) {
 	if (command.loop == ui::Loop::Drive) {
 		const float radians = pose.theta * 3.14159265f / 180;
@@ -207,6 +280,20 @@ void startInterface(const Hardware& source) {
 		{stored.drivePid.kP, stored.drivePid.kI, stored.drivePid.kD},
 		{stored.turnPid.kP, stored.turnPid.kI, stored.turnPid.kD});
 
+	// Say so rather than silently leaving motors off the screen.
+	int mechanismMotors = 0;
+	for (const Mechanism& mechanism : stored.mechanisms) {
+		if (mechanism.motors != nullptr) {
+			mechanismMotors += mechanism.motors->size();
+		}
+	}
+	if (stored.leftMotors.size() > ui::maxMotorsPerSide ||
+		stored.rightMotors.size() > ui::maxMotorsPerSide ||
+		mechanismMotors > ui::maxMechanismMotors) {
+		std::printf("Vision UI: too many motors to show them all on STATS\n");
+	}
+
+	ui::prepareTheme(themePath);
 	ui::prepareFieldImage(fieldImagePath);
 	ui::prepareMatchImage(matchImagePath);
 	// LVGL has no working lock on PROS, so keep its task from running while the
@@ -256,7 +343,9 @@ bool updateTuner() {
 		std::abs(controller.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y)),
 		std::abs(controller.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X)));
 	input.fieldControl = fieldControl();
-	input.sensorsOk = sensorsReady();
+	input.sensorProblem = sensorProblem();
+	input.driveApproximate = hardware->vertical == nullptr && hardware->vertical2 == nullptr;
+	input.turnApproximate = hardware->imu == nullptr;
 	input.inMotion = hardware->chassis.isInMotion();
 	input.poseX = pose.x;
 	input.poseY = pose.y;
@@ -293,6 +382,6 @@ bool tunerEnabled() {
 }
 
 void runSelectedAutonomous() {
-	autons::runSelected(hardware->chassis, selected.load());
+	autons::runSelected(hardware->chassis, selected.load(), runMechanism);
 }
 }

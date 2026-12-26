@@ -17,7 +17,8 @@ src/robot.cpp ── RobotBackend (implements ui::Backend)
 |---|---|
 | `src/main.cpp` | ports, measurements, PID values, device objects, `initialize()` |
 | `src/controls.cpp` | driver control, autonomous entry, `disabled()` |
-| `include/devices.hpp` | devices shared with `controls.cpp` |
+| `include/devices.hpp` | devices and mechanisms shared with `controls.cpp` |
+| `include/robot.hpp` | `Mechanism` and `Hardware`, the configuration types |
 | `src/robot.cpp` | connects hardware to the screen and tuner |
 | `src/autons.cpp` | routines and the code that runs them |
 | `src/pid_tuner.cpp` | controller input, test recording, metrics |
@@ -28,6 +29,13 @@ src/robot.cpp ── RobotBackend (implements ui::Backend)
 | `src/ui/trend.hpp` | short history of a reading |
 
 The device objects stay in one file (`main.cpp`) so C++ constructs them in the order written.
+
+## Configuration flow
+
+`main.cpp` builds a `robot::Hardware`. Optional sensors are `nullptr` when absent, and
+mechanisms are a list. `robot.cpp` turns that into a `ui::SystemStatus` with counts and
+"has it" flags, so the screen only shows what exists. `controls.cpp` walks the same
+mechanism list.
 
 ## Boundaries
 
