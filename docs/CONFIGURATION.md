@@ -29,8 +29,8 @@ two wheels in the same direction the offsets must differ.
 
 ```cpp
 constexpr pros::MotorGearset DRIVE_CARTRIDGE = pros::MotorGearset::blue;
-pros::MotorGroup leftMotors({0, 0, 0}, DRIVE_CARTRIDGE);
-pros::MotorGroup rightMotors({0, 0, 0}, DRIVE_CARTRIDGE);
+pros::MotorGroup leftMotors({0, 0}, DRIVE_CARTRIDGE);
+pros::MotorGroup rightMotors({0, 0}, DRIVE_CARTRIDGE);
 ```
 
 List one port per motor, up to 8 per side. A negative port reverses that motor. Cartridges:

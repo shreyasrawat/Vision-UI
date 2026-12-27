@@ -32,8 +32,8 @@ constexpr bool HAS_SECOND_HORIZONTAL_WHEEL = false;
 // Drive motors. Add or remove ports to match your robot (up to 8 per side).
 // The gearset is the cartridge colour: red = 100, green = 200, blue = 600 rpm.
 constexpr pros::MotorGearset DRIVE_CARTRIDGE = pros::MotorGearset::blue;
-pros::MotorGroup leftMotors({0, 0, 0}, DRIVE_CARTRIDGE);  // front, middle, back
-pros::MotorGroup rightMotors({0, 0, 0}, DRIVE_CARTRIDGE); // front, middle, back
+pros::MotorGroup leftMotors({0, 0}, DRIVE_CARTRIDGE);  // front, back
+pros::MotorGroup rightMotors({0, 0}, DRIVE_CARTRIDGE); // front, back
 
 // Rotation sensors on the tracking wheels.
 pros::Rotation vertical(0);
