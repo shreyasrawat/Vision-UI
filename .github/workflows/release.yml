@@ -1,0 +1,22 @@
+# Publishes a GitHub release with a ready-to-open project zip when a version tag
+# such as v1.1.0 is pushed.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zip the project
+        run: git archive --format=zip --prefix=Vision-UI/ -o Vision-UI.zip HEAD
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" Vision-UI.zip --title "Vision UI $GITHUB_REF_NAME" --generate-notes --verify-tag
