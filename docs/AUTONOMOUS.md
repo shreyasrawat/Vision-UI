@@ -16,6 +16,8 @@ degrees, clockwise.
                  -y  (180)
 ```
 
+One field tile is 24 inches.
+
 ## 1. List waypoints
 
 Waypoint 0 is where the robot **starts**. Place the robot there, facing the start heading,
@@ -65,6 +67,18 @@ Open **AUTO** and tap the routine. The animation draws straight lines between ta
 is not a physics simulation. Test on the field at low speed. Without a competition switch,
 press **A** in driver control.
 
+### Testing on the field
+
+- Clear the area and keep a hand on the controller. Ending the program stops the robot.
+- Put the robot's centre on waypoint 0, facing the start heading. A 1 inch error here stays.
+- Start with speeds around 40 to 60 and raise them gradually.
+- Fix the first step that goes wrong before looking at later ones.
+- Turn to face a waypoint before driving to it.
+- Check the whole routine fits in the autonomous period, then run it 5 times in a row.
+
+In a match, the routine last tapped on the Brain runs. After a program restart it is the
+first one in `routines[]`.
+
 ## Mechanism steps
 
 ```cpp
@@ -99,3 +113,51 @@ assumes it. To mirror a route for the other side, write a second set of waypoint
    `runSelected`.
 3. Handle it in `src/ui/path_preview.hpp` and `src/ui/page_auton.cpp`. Both treat a step
    that is not a turn or a mechanism as a move.
+
+## Writing LemLib code directly
+
+For moves the steps do not cover, replace `robot::runSelectedAutonomous();` inside
+`autonomous()` in `src/controls.cpp` with LemLib calls. These do not show on **AUTO**, the
+Brain buttons do not change them, and **A** still runs the routine selected on the Brain.
+
+| Call | Does |
+|---|---|
+| `chassis.setPose(0, -60, 0)` | set x, y and heading; do this first |
+| `chassis.moveToPoint(24, -36, 1500)` | drive to a point, 1.5 s limit |
+| `chassis.moveToPose(24, 24, 90, 3000)` | curve to a point, ending at heading 90 |
+| `chassis.turnToHeading(90, 1000)` | turn in place to a heading |
+| `chassis.turnToPoint(24, 24, 1000)` | turn to face a point |
+| `chassis.swingToHeading(45, lemlib::DriveSide::LEFT, 1000)` | turn with the left side locked |
+| `chassis.follow(path_txt, 10, 4000)` | follow a path from [path.jerryio.com](https://path.jerryio.com/) |
+| `chassis.waitUntil(12)` | wait until 12 inches (or degrees) are covered |
+| `chassis.waitUntilDone()` | wait for the move to finish |
+
+`follow` needs the path file in a `static/` folder and `ASSET(path_txt);` at the top of the
+file. See the [LemLib tutorials](https://lemlib.readthedocs.io/en/stable/).
+
+Move options go in braces as the last argument, in this order:
+
+| Option | Meaning |
+|---|---|
+| `.forwards = false` | drive backwards |
+| `.lead = 0.4` | `moveToPose` only, 0 to 1 (default 0.6); larger makes a wider curve |
+| `.maxSpeed = 80` | up to 127 |
+| `.minSpeed = 40` | do not slow below this, for chaining moves |
+| `.earlyExitRange = 4` | continue this many inches early; use with `minSpeed` |
+
+Moves run in the background, so a mechanism can run during a drive:
+
+```cpp
+extern pros::MotorGroup liftMotors;  // defined in src/main.cpp
+
+void autonomous() {
+    chassis.setPose(0, -60, 0);
+    chassis.moveToPoint(0, -36, 1500);
+    chassis.waitUntil(12);
+    liftMotors.move(127);
+    chassis.waitUntilDone();
+    liftMotors.move(0);
+    chassis.turnToHeading(90, 1000);
+    chassis.waitUntilDone();
+}
+```

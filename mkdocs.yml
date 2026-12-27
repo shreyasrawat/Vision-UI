@@ -11,6 +11,7 @@ nav:
   - Getting started:
       - Installation: INSTALLATION.md
       - Adapt it to your robot: ADAPTING.md
+      - First checks and match day: CHECKLIST.md
   - Using the robot:
       - Brain screen: BRAIN_UI.md
       - PID tuning: PID_TUNING.md

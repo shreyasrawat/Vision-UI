@@ -3,8 +3,6 @@
 A Brain screen interface for VEX V5 robots, built on PROS, LemLib and LVGL. You describe
 your robot in one file, and the screen shows what that robot has.
 
-![Autonomous selector](images/ui_autonomous.png)
-
 - **Autonomous selector** with an animated preview of each route
 - **Diagnostics** for drive motors, mechanisms, tracking wheels, IMU and battery
 - **PID tuner** with live graphs, run from the controller
@@ -16,6 +14,7 @@ your robot in one file, and the screen shows what that robot has.
 |---|---|
 | put it on your Brain | [Installation](INSTALLATION.md) |
 | make it match your robot | [Adapt it to your robot](ADAPTING.md) |
+| check it before driving, or before a match | [First checks and match day](CHECKLIST.md) |
 | write autonomous routines | [Autonomous routines](AUTONOMOUS.md) |
 | tune PID | [PID tuning](PID_TUNING.md) |
 | add your own features | [Extending the code](EXTENDING.md) |
