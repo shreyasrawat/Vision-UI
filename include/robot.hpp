@@ -22,6 +22,15 @@ struct Mechanism {
 	pros::controller_digital_e_t first;  // motor: forward. piston: retract
 	pros::controller_digital_e_t second; // motor: reverse. piston: extend
 	int power; // motor power from a button, 1 to 127
+	bool toggle = false;   // a press starts or stops it, instead of holding
+	bool separate = false; // has its own tab on STATS
+
+	// Returns a copy that has its own tab on STATS (motor mechanisms only).
+	Mechanism withTab() const {
+		Mechanism copy = *this;
+		copy.separate = true;
+		return copy;
+	}
 };
 
 inline Mechanism motorMechanism(const char* name, pros::MotorGroup& motors,
@@ -29,6 +38,17 @@ inline Mechanism motorMechanism(const char* name, pros::MotorGroup& motors,
 								pros::controller_digital_e_t reverse = noButton,
 								int power = 127) {
 	return {name, &motors, nullptr, forward, reverse, power};
+}
+
+// Like motorMechanism(), but one press starts the motors and the next stops
+// them. The reverse button does the same in the other direction.
+inline Mechanism motorToggle(const char* name, pros::MotorGroup& motors,
+							 pros::controller_digital_e_t forward,
+							 pros::controller_digital_e_t reverse = noButton,
+							 int power = 127) {
+	Mechanism mechanism = motorMechanism(name, motors, forward, reverse, power);
+	mechanism.toggle = true;
+	return mechanism;
 }
 
 inline Mechanism pistonMechanism(const char* name, pros::adi::Pneumatics& piston,

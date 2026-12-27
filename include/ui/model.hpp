@@ -13,6 +13,8 @@ constexpr int motorsPerPage = 3;
 constexpr int maxMotorsPerSide = 8;
 // Motors of all mechanisms together.
 constexpr int maxMechanismMotors = 12;
+// Mechanisms that can have a STATS tab of their own.
+constexpr int maxOwnTabs = 2;
 // Tracking wheels, in this order: vertical, second vertical, horizontal, second.
 constexpr int maxPods = 4;
 constexpr float lowBatteryPercent = 30;
@@ -42,7 +44,11 @@ struct SystemStatus {
 	const char* mechanismName[maxMechanismMotors] = {};
 	int mechanismNumber[maxMechanismMotors] = {};
 	int mechanismMotorCount = 0;
-	const char* mechanismTab = "Lift"; // tab title
+	// Which own tab each motor is on; -1: the shared mechanism tab.
+	int mechanismOwnTab[maxMechanismMotors] = {};
+	const char* ownTabName[maxOwnTabs] = {};
+	int ownTabCount = 0;
+	const char* mechanismTab = "Lift"; // shared tab title
 	float batteryPercent = 0;
 	float batteryVolts = 0;
 	float batteryTempC = 0;

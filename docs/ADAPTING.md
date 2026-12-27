@@ -18,8 +18,8 @@ Set `false` for anything you don't have. Also change `ROBOT_NAME` if you like.
 ## 2. Enter your ports
 
 ```cpp
-pros::MotorGroup leftMotors({0, 0, 0}, DRIVE_CARTRIDGE);   // one number per motor
-pros::MotorGroup rightMotors({0, 0, 0}, DRIVE_CARTRIDGE);
+pros::MotorGroup leftMotors({0, 0}, DRIVE_CARTRIDGE);   // one number per motor
+pros::MotorGroup rightMotors({0, 0}, DRIVE_CARTRIDGE);
 pros::Rotation vertical(0);
 pros::Imu imu(0);
 pros::adi::Pneumatics claw(0, false);                      // a letter, 'A' to 'H'

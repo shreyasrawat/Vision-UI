@@ -32,8 +32,8 @@ constexpr bool HAS_SECOND_HORIZONTAL_WHEEL = false;
 // Drive motors. Add or remove ports to match your robot (up to 8 per side).
 // The gearset is the cartridge colour: red = 100, green = 200, blue = 600 rpm.
 constexpr pros::MotorGearset DRIVE_CARTRIDGE = pros::MotorGearset::blue;
-pros::MotorGroup leftMotors({0, 0, 0}, DRIVE_CARTRIDGE);  // front, middle, back
-pros::MotorGroup rightMotors({0, 0, 0}, DRIVE_CARTRIDGE); // front, middle, back
+pros::MotorGroup leftMotors({0, 0}, DRIVE_CARTRIDGE);  // front, back
+pros::MotorGroup rightMotors({0, 0}, DRIVE_CARTRIDGE); // front, back
 
 // Rotation sensors on the tracking wheels.
 pros::Rotation vertical(0);
@@ -48,6 +48,8 @@ pros::Controller controller(pros::E_CONTROLLER_MASTER);
 // ============================================================================
 // Mechanisms: everything besides the drivetrain. Declare the device, then list
 // it in `mechanisms` with a name and its buttons. Delete what you don't have.
+// motorToggle() starts and stops on a press, and .withTab() gives a motor
+// mechanism its own tab on STATS (see docs/CONFIGURATION.md).
 // ============================================================================
 pros::adi::Pneumatics claw(0, false); // three-wire port letter; starts retracted
 pros::MotorGroup liftMotors({0, 0}, pros::MotorGearset::blue);

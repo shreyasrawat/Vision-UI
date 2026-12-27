@@ -46,7 +46,7 @@ You describe your robot in `src/main.cpp`; the screen adapts to it.
 - Optional IMU and up to four tracking wheels
 - Any number of motor or piston mechanisms (STATS shows up to 12 mechanism motors)
 
-The shipped example has three motors per side, a two-motor lift, a claw piston, one vertical
+The shipped example has two motors per side, a two-motor lift, a claw piston, one vertical
 tracking wheel and an IMU. Holonomic drives are not supported. See
 [docs/HARDWARE_COMPATIBILITY.md](docs/HARDWARE_COMPATIBILITY.md) for what is tested.
 

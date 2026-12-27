@@ -29,8 +29,8 @@ two wheels in the same direction the offsets must differ.
 
 ```cpp
 constexpr pros::MotorGearset DRIVE_CARTRIDGE = pros::MotorGearset::blue;
-pros::MotorGroup leftMotors({0, 0, 0}, DRIVE_CARTRIDGE);
-pros::MotorGroup rightMotors({0, 0, 0}, DRIVE_CARTRIDGE);
+pros::MotorGroup leftMotors({0, 0}, DRIVE_CARTRIDGE);
+pros::MotorGroup rightMotors({0, 0}, DRIVE_CARTRIDGE);
 ```
 
 List one port per motor, up to 8 per side. A negative port reverses that motor. Cartridges:
@@ -81,6 +81,28 @@ const std::vector<robot::Mechanism> mechanisms = {
 - Names are used by autonomous steps, so keep them unique. Motor mechanism names also
   appear on the STATS page; keep them to about 7 characters.
 - Delete the entries you don't have. An empty list is fine.
+### Toggle motors
+
+`motorToggle` takes the same arguments as `motorMechanism`, with at least one button. One
+press starts the motors and the next press stops them:
+
+```cpp
+robot::motorToggle("Intake", intakeMotors, pros::E_CONTROLLER_DIGITAL_X,
+                   pros::E_CONTROLLER_DIGITAL_B),   // forward, reverse (optional)
+```
+
+Give each toggle its own buttons.
+
+### A STATS tab of its own
+
+Add `.withTab()` to a motor mechanism:
+
+```cpp
+robot::motorToggle("Intake", intakeMotors, pros::E_CONTROLLER_DIGITAL_X).withTab(),
+```
+
+Up to two mechanisms can have a tab. The others share one tab.
+
 - A piston that toggles on one button, or two mechanisms that interlock, need your own
   code in [`src/controls.cpp`](https://github.com/shreyasrawat/Vision-UI/blob/main/src/controls.cpp).
 

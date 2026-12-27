@@ -19,14 +19,19 @@ constexpr float hotTemperature = 55;
 constexpr float lowCharge = lowBatteryPercent;
 constexpr float mediumCharge = 60;
 
-enum Tab { DriveTab, LiftTab, OdomTab, ImuTab, BatteryTab, tabCount };
-constexpr const char* tabNames[tabCount] = {"Drive", "Lift", "Odom", "IMU", "Battery"};
+// LiftTab is shared by the mechanisms without their own; OwnTab onwards are
+// the ones that have one, and stay hidden until a mechanism asks for it.
+enum Tab {
+	DriveTab, LiftTab, OwnTab, OdomTab = OwnTab + maxOwnTabs, ImuTab, BatteryTab, tabCount
+};
+// Titles of the shared and own tabs come from the robot.
+constexpr const char* tabNames[tabCount] = {"Drive", "Lift", "", "", "Odom", "IMU", "Battery"};
+static_assert(maxOwnTabs == 2, "Add a title above for each own tab");
 
 constexpr int margin = 8;
 constexpr int gap = 5;
 constexpr int tabY = 6;
 constexpr int tabHeight = 30;
-constexpr int tabWidth = (pageWidth - 2 * margin - (tabCount - 1) * gap) / tabCount;
 constexpr int gridY = 61;
 constexpr int cardColumns = 2;
 constexpr int cardRows = 3;
@@ -74,9 +79,9 @@ lv_obj_t* summary = nullptr;
 lv_obj_t* liftEmpty = nullptr;
 lv_obj_t* imuEmpty = nullptr;
 int activeTab = DriveTab;
-// Which group of motors a tab is showing, when there are more than one screenful.
-int drivePage = 0;
-int mechanismPage = 0;
+// Which group of motors each tab is showing, when there are more than one screenful.
+int pages[tabCount] = {};
+int tabWidth = 0; // depends on how many tabs are shown
 
 void setFill(lv_obj_t* object, std::uint32_t value) {
 	if (!lv_color_eq(lv_obj_get_style_bg_color(object, LV_PART_MAIN), hex(value))) {
@@ -183,6 +188,31 @@ std::uint32_t motorColor(const MotorStatus& motor) {
 	return motor.connected ? temperatureColor(motor.temperatureC) : color.red;
 }
 
+bool isMechanismTab(int tab) {
+	return tab >= LiftTab && tab < OdomTab;
+}
+
+// The indices of the mechanism motors a tab shows. Returns how many.
+int motorsOnTab(int tab, const SystemStatus& status, int (&indices)[maxMechanismMotors]) {
+	const int own = tab == LiftTab ? -1 : tab - OwnTab;
+	int count = 0;
+	for (int i = 0; i < status.mechanismMotorCount; ++i) {
+		if (status.mechanismOwnTab[i] == own) {
+			indices[count++] = i;
+		}
+	}
+	return count;
+}
+
+// The shared tab is dropped once every motor mechanism has a tab of its own.
+bool tabShown(int tab, const SystemStatus& status) {
+	if (tab == LiftTab) {
+		int indices[maxMechanismMotors];
+		return status.ownTabCount == 0 || motorsOnTab(tab, status, indices) > 0;
+	}
+	return !isMechanismTab(tab) || tab - OwnTab < status.ownTabCount;
+}
+
 std::uint32_t tabAlertColor(int tab, const SystemStatus& status) {
 	std::uint32_t result = color.green;
 	switch (tab) {
@@ -195,10 +225,15 @@ std::uint32_t tabAlertColor(int tab, const SystemStatus& status) {
 			}
 			break;
 		case LiftTab:
-			for (int i = 0; i < status.mechanismMotorCount; ++i) {
-				result = worse(result, motorColor(status.mechanism[i]));
+		case OwnTab:
+		case OwnTab + 1: {
+			int indices[maxMechanismMotors];
+			const int count = motorsOnTab(tab, status, indices);
+			for (int i = 0; i < count; ++i) {
+				result = worse(result, motorColor(status.mechanism[indices[i]]));
 			}
 			break;
+		}
 		case OdomTab:
 			for (int i = 0; i < maxPods; ++i) {
 				if (status.hasPod[i] && !status.pods[i].connected) {
@@ -286,16 +321,17 @@ int pageCountFor(int count, int perPage) {
 void placeDot(Panel& panel) {
 	lv_obj_update_layout(panel.button);
 	const int textEnd = (tabWidth + lv_obj_get_width(panel.label)) / 2;
-	lv_obj_align(panel.dot, LV_ALIGN_TOP_LEFT, std::min(textEnd + 1, tabWidth - 12), 7);
+	lv_obj_align(panel.dot, LV_ALIGN_TOP_LEFT, std::min(textEnd + 1, tabWidth - 8), 7);
 }
 
 // A tab with several pages says which one is showing.
 void setTabTitle(int tab, const char* title, int page, int pages) {
 	char text[24];
 	if (pages > 1) {
-		std::snprintf(text, sizeof(text), "%.7s %d/%d", title, page + 1, pages);
+		std::snprintf(text, sizeof(text), "%.*s %d/%d", tabWidth < 70 ? 3 : 7, title,
+					  page + 1, pages);
 	} else {
-		std::snprintf(text, sizeof(text), "%.10s", title);
+		std::snprintf(text, sizeof(text), "%.*s", tabWidth < 70 ? 7 : 10, title);
 	}
 	if (std::strcmp(lv_label_get_text(panels[tab].label), text) != 0) {
 		lv_label_set_text(panels[tab].label, text);
@@ -318,7 +354,7 @@ void updateDrive(Card* cards, const SystemStatus& status) {
 		motors[count++] = &status.right[i];
 	}
 	for (int row = 0; row < motorsPerPage; ++row) {
-		const int i = drivePage * motorsPerPage + row;
+		const int i = pages[DriveTab] * motorsPerPage + row;
 		// Cards run left to right, so each side of the robot keeps its own column.
 		Card& left = cards[row * cardColumns];
 		Card& right = cards[row * cardColumns + 1];
@@ -334,30 +370,34 @@ void updateDrive(Card* cards, const SystemStatus& status) {
 	summarizeMotors(motors, count, tabAlertColor(DriveTab, status));
 }
 
-void updateMechanisms(Card* cards, const SystemStatus& status) {
+void updateMechanisms(int tab, Card* cards, const SystemStatus& status) {
+	int indices[maxMechanismMotors];
+	const int count = motorsOnTab(tab, status, indices);
 	const MotorStatus* motors[maxMechanismMotors];
-	const int count = status.mechanismMotorCount;
 	for (int i = 0; i < count; ++i) {
-		motors[i] = &status.mechanism[i];
+		motors[i] = &status.mechanism[indices[i]];
 	}
 	for (int slot = 0; slot < cardsPerTab; ++slot) {
-		const int i = mechanismPage * cardsPerTab + slot;
+		const int i = pages[tab] * cardsPerTab + slot;
 		setVisible(cards[slot].box, i < count);
 		if (i < count) {
+			const int motor = indices[i];
 			char name[16];
-			std::snprintf(name, sizeof(name), "%.15s", status.mechanismName[i]);
+			std::snprintf(name, sizeof(name), "%.15s", status.mechanismName[motor]);
 			for (char& letter : name) {
 				letter = static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
 			}
-			showMotor(cards[slot], name, status.mechanismNumber[i], status.mechanism[i],
-					  mechanismTrends[i]);
+			showMotor(cards[slot], name, status.mechanismNumber[motor], status.mechanism[motor],
+					  mechanismTrends[motor]);
 		}
 	}
-	setVisible(liftEmpty, count == 0);
+	if (tab == LiftTab) {
+		setVisible(liftEmpty, count == 0);
+	}
 	if (count == 0) {
 		say("No lift motors", color.muted);
 	} else {
-		summarizeMotors(motors, count, tabAlertColor(LiftTab, status));
+		summarizeMotors(motors, count, tabAlertColor(tab, status));
 	}
 }
 
@@ -548,25 +588,82 @@ void recordHistory(const SystemStatus& status) {
 SystemStatus latest;
 bool hasStatus = false;
 
+// Shares the tab bar between the tabs this robot has.
+void layoutTabs(const SystemStatus& status) {
+	int shown = 0;
+	for (int tab = 0; tab < tabCount; ++tab) {
+		shown += tabShown(tab, status) ? 1 : 0;
+	}
+	const int width = (pageWidth - 2 * margin - (shown - 1) * gap) / shown;
+	const bool resized = width != tabWidth;
+	tabWidth = width;
+	int x = margin;
+	for (int tab = 0; tab < tabCount; ++tab) {
+		Panel& panel = panels[tab];
+		const bool visible = tabShown(tab, status);
+		setVisible(panel.button, visible);
+		if (!visible) {
+			continue;
+		}
+		lv_obj_set_pos(panel.button, x, tabY);
+		lv_obj_set_width(panel.button, width);
+		x += width + gap;
+		if (resized) {
+			lv_obj_center(panel.label);
+			placeDot(panel);
+		}
+	}
+}
+
+int tabPages(int tab, const SystemStatus& status) {
+	if (tab == DriveTab) {
+		return drivePages(status);
+	}
+	if (!isMechanismTab(tab)) {
+		return 1;
+	}
+	int indices[maxMechanismMotors];
+	return pageCountFor(motorsOnTab(tab, status, indices), cardsPerTab);
+}
+
+const char* tabTitle(int tab, const SystemStatus& status) {
+	if (tab == LiftTab) {
+		return status.mechanismTab;
+	}
+	if (isMechanismTab(tab)) {
+		return status.ownTabName[tab - OwnTab];
+	}
+	return tabNames[tab];
+}
+
+void showTab(int index);
+
 void refresh() {
 	if (!hasStatus) {
 		return;
 	}
+	if (!tabShown(activeTab, latest)) {
+		showTab(DriveTab);
+		return;
+	}
+	layoutTabs(latest);
 	for (int tab = 0; tab < tabCount; ++tab) {
+		if (!tabShown(tab, latest)) {
+			continue;
+		}
 		const std::uint32_t alert = tabAlertColor(tab, latest);
 		setVisible(panels[tab].dot, alert != color.green);
 		setFill(panels[tab].dot, alert);
+		const int count = tabPages(tab, latest);
+		pages[tab] %= count;
+		setTabTitle(tab, tabTitle(tab, latest), pages[tab], count);
 	}
-	const int driving = drivePages(latest);
-	const int mechanisms = pageCountFor(latest.mechanismMotorCount, cardsPerTab);
-	drivePage %= driving;
-	mechanismPage %= mechanisms;
-	setTabTitle(DriveTab, tabNames[DriveTab], drivePage, driving);
-	setTabTitle(LiftTab, latest.mechanismTab, mechanismPage, mechanisms);
 	Card* cards = panels[activeTab].cards;
 	switch (activeTab) {
 		case DriveTab: updateDrive(cards, latest); break;
-		case LiftTab: updateMechanisms(cards, latest); break;
+		case LiftTab:
+		case OwnTab:
+		case OwnTab + 1: updateMechanisms(activeTab, cards, latest); break;
 		case OdomTab: updateOdom(cards, latest); break;
 		case ImuTab: updateImu(cards, latest); break;
 		case BatteryTab: updateBattery(cards, latest); break;
@@ -588,10 +685,8 @@ void onTabClicked(lv_event_t* event) {
 	const int index =
 		static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
 	// Tapping the open tab again moves to its next page; refresh() wraps around.
-	if (index == activeTab && index == DriveTab) {
-		++drivePage;
-	} else if (index == activeTab && index == LiftTab) {
-		++mechanismPage;
+	if (index == activeTab) {
+		++pages[index];
 	}
 	showTab(index);
 }
@@ -607,6 +702,8 @@ std::uint32_t diagnosticsAlertColor(const SystemStatus& status) {
 
 void createDiagnosticsPage(lv_obj_t* page) {
 	constexpr int gridHeight = cardRows * cardHeight + (cardRows - 1) * gap;
+	// Until the first status arrives, lay out the tabs every robot has.
+	tabWidth = (pageWidth - 2 * margin - 4 * gap) / 5;
 	for (int i = 0; i < tabCount; ++i) {
 		Panel& panel = panels[i];
 		panel.button = makeButton(page, margin + i * (tabWidth + gap), tabY, tabWidth, tabHeight,
@@ -616,6 +713,7 @@ void createDiagnosticsPage(lv_obj_t* page) {
 		panel.dot = makeBox(panel.button, 0, 0, 6, 6, color.red, LV_RADIUS_CIRCLE);
 		placeDot(panel);
 		setVisible(panel.dot, false);
+		setVisible(panel.button, !isMechanismTab(i) || i == LiftTab);
 
 		panel.root = makeBox(page, 0, gridY, pageWidth, gridHeight, color.background, 0);
 		for (int card = 0; card < cardsPerTab; ++card) {
@@ -640,6 +738,9 @@ void createDiagnosticsPage(lv_obj_t* page) {
 	setVisible(imuEmpty, false);
 
 	summary = makeLabel(page, margin + 2, 42, type::body(), color.muted, "");
+	if (hasStatus) {
+		tabWidth = 0; // new buttons: lay them out again
+	}
 	showTab(activeTab); // the open tab survives a theme change
 }
 

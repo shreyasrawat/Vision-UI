@@ -89,6 +89,7 @@ int readMotors(pros::MotorGroup& group, ui::MotorStatus (&out)[ui::maxMotorsPerS
 }
 
 void readMechanisms(ui::SystemStatus& out) {
+	out.ownTabCount = 0;
 	int count = 0;
 	int groups = 0;
 	const char* first = nullptr;
@@ -96,13 +97,20 @@ void readMechanisms(ui::SystemStatus& out) {
 		if (mechanism.motors == nullptr) {
 			continue;
 		}
-		first = first == nullptr ? mechanism.name : first;
-		++groups;
+		int tab = -1;
+		if (mechanism.separate && out.ownTabCount < ui::maxOwnTabs) {
+			tab = out.ownTabCount++;
+			out.ownTabName[tab] = mechanism.name;
+		} else {
+			first = first == nullptr ? mechanism.name : first;
+			++groups;
+		}
 		const auto ports = mechanism.motors->get_port_all();
 		for (int i = 0; i < static_cast<int>(ports.size()) && count < ui::maxMechanismMotors; ++i) {
 			out.mechanism[count] = readMotor(ports[i]);
 			out.mechanismName[count] = mechanism.name;
 			out.mechanismNumber[count] = i + 1;
+			out.mechanismOwnTab[count] = tab;
 			++count;
 		}
 	}
@@ -282,15 +290,20 @@ void startInterface(const Hardware& source) {
 
 	// Say so rather than silently leaving motors off the screen.
 	int mechanismMotors = 0;
+	int ownTabs = 0;
 	for (const Mechanism& mechanism : stored.mechanisms) {
 		if (mechanism.motors != nullptr) {
 			mechanismMotors += mechanism.motors->size();
+			ownTabs += mechanism.separate ? 1 : 0;
 		}
 	}
 	if (stored.leftMotors.size() > ui::maxMotorsPerSide ||
 		stored.rightMotors.size() > ui::maxMotorsPerSide ||
 		mechanismMotors > ui::maxMechanismMotors) {
 		std::printf("Vision UI: too many motors to show them all on STATS\n");
+	}
+	if (ownTabs > ui::maxOwnTabs) {
+		std::printf("Vision UI: only %d mechanisms get their own STATS tab\n", ui::maxOwnTabs);
 	}
 
 	ui::prepareTheme(themePath);

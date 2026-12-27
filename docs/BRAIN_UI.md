@@ -33,6 +33,7 @@ Tap a tab along the top. Every reading uses the same card.
 |---|---|
 | Drive | temperature, current and speed of each drive motor |
 | Lift | the same for motor mechanisms |
+| Your mechanism | the same, for a mechanism with [its own tab](CONFIGURATION.md#a-stats-tab-of-its-own) |
 | Odom | X, Y, heading, and each configured tracking wheel sensor |
 | IMU | status, heading, total rotation, pitch, roll |
 | Battery | robot charge, temperature, voltage; controller link and charge |
