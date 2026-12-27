@@ -48,6 +48,8 @@ pros::Controller controller(pros::E_CONTROLLER_MASTER);
 // ============================================================================
 // Mechanisms: everything besides the drivetrain. Declare the device, then list
 // it in `mechanisms` with a name and its buttons. Delete what you don't have.
+// motorToggle() starts and stops on a press, and .withTab() gives a motor
+// mechanism its own tab on STATS (see docs/CONFIGURATION.md).
 // ============================================================================
 pros::adi::Pneumatics claw(0, false); // three-wire port letter; starts retracted
 pros::MotorGroup liftMotors({0, 0}, pros::MotorGearset::blue);
