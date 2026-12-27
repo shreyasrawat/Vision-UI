@@ -41,23 +41,27 @@ constexpr Step turn(float heading, int timeoutMs) {
 	return {StepType::Mechanism, 0, 0, pauseMs, 0, true, name, power};
 }
 
-// Example 1: back up 4 inches, then face +x.
-constexpr Waypoint nearSide2Waypoints[] = {{0, 0}, {-4, 0}};
-constexpr Step nearSide2Steps[] = {move(1, 20000, 80, false), turn(90, 20000)};
+// ---------------------------------------------------------------------------
+// SAMPLE AUTO. Change the numbers below to make it yours.
+// It drives 24 inches forward, turns to face +x, drives 24 inches, backs up.
+// ---------------------------------------------------------------------------
 
-// Example 2: a longer route. These coordinates suit our robot and strategy, so
-// treat them as a demonstration and write your own.
-constexpr Waypoint farSide2Waypoints[] = {
-	{0, -71.256}, {0, -47.717}, {-19.303, -47.35}, {0, -47.717},
-	{-23.041, -67.128}, {-23.436, -51.211}, {0, -47.717},
-	{23.974, -69.077}, {23.142, -51.166}
+// Places on the field, {x, y} in inches. The first one is where the robot starts.
+constexpr Waypoint sampleWaypoints[] = {
+	{0, -48},   // 0: start
+	{0, -24},   // 1
+	{24, -24},  // 2
 };
 
-constexpr Step farSide2Steps[] = {
-	move(1, 800, 80), turn(-90, 800), move(2, 800, 70), move(3, 800, 80, false),
-	turn(-135, 800), move(4, 800, 60), turn(0, 800), move(5, 800, 70),
-	move(6, 800, 80, false), turn(135, 800), move(7, 800, 60), turn(0, 800),
-	move(8, 800, 70)
+// What to do, in order: move(waypoint, timeoutMs, maxSpeed, forwards) and
+// turn(heading, timeoutMs).
+constexpr Step sampleSteps[] = {
+	move(1, 2000, 60),
+	turn(90, 1000),
+	move(2, 2000, 60),
+	move(1, 2000, 60, false),  // false = drive backwards
+	// To run a mechanism from src/main.cpp, add a line like this:
+	// mechanism("Lift", 127, 500),
 };
 
 // Builds one menu entry and counts the two lists for you. A list that is too
@@ -73,8 +77,7 @@ constexpr Routine makeRoutine(const char* name, const Waypoint (&waypoints)[Wayp
 // The list shown on the Brain. Each entry is:
 //   makeRoutine(name, waypoints, start heading, steps)
 constexpr Routine routines[] = {
-	makeRoutine("NEAR SIDE 2", nearSide2Waypoints, 180, nearSide2Steps),
-	makeRoutine("FAR SIDE 2", farSide2Waypoints, 0, farSide2Steps),
+	makeRoutine("SAMPLE", sampleWaypoints, 0, sampleSteps),
 };
 
 static_assert(sizeof(routines) / sizeof(routines[0]) <= maxRoutines,

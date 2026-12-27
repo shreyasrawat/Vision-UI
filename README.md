@@ -6,8 +6,6 @@ another team can adapt it to its own robot.
 
 **Documentation:** [vision-ui.readthedocs.io](https://vision-ui.readthedocs.io/en/latest/)
 
-![Autonomous selector](docs/images/ui_autonomous.png)
-
 ## Features
 
 - **Autonomous selector** with an animated preview of each route on a field picture.

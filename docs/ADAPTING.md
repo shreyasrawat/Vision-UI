@@ -67,7 +67,7 @@ feel wrong.
 
 ## 7. Write your autonomous routines
 
-Replace the two example routines in `src/autons.cpp`. Their coordinates suit the original
+Replace the sample routine in `src/autons.cpp`. Its coordinates suit the original
 robot, so do not run them on yours unchecked. See [Autonomous routines](AUTONOMOUS.md).
 
 ## 8. Make it yours

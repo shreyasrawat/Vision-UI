@@ -598,7 +598,7 @@ void createAutonPage(lv_obj_t* page, Backend& source) {
 	statusLabel = makeLabel(page, 0, 0, type::body(), color.green, "Ready");
 	lv_obj_align(statusLabel, LV_ALIGN_TOP_RIGHT, -8, 11);
 
-	// Two routines get tall buttons; three or four share the same space in a grid.
+	// One or two routines get tall buttons; three or four share the same space in a grid.
 	const bool grid = autons::routineCount() > 2;
 	for (std::size_t i = 0; i < autons::routineCount(); ++i) {
 		const int width = grid ? (panelWidth - 4) / 2 : panelWidth;
